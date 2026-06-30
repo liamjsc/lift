@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
+	import { authClient } from '$lib/auth-client';
 	import { api, type ExerciseCard as Card, type SetRow } from '$lib/workoutClient';
 	import ExerciseCardView from '$lib/components/ExerciseCard.svelte';
 	import RestTimer from '$lib/components/RestTimer.svelte';
@@ -141,6 +143,11 @@
 	);
 	// Bottom thumb-zone shows the rest timer while counting, else the primary lifecycle action.
 	let showActionBar = $derived(!restActive && (status === 'planned' || status === 'active'));
+
+	async function signOut() {
+		await authClient.signOut();
+		goto('/login');
+	}
 </script>
 
 <svelte:head>
@@ -155,6 +162,7 @@
 			<span class="badge">Ready to start · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}</span>
 		{/if}
 	</div>
+	<button class="signout" onclick={signOut} aria-label="sign out" title="Sign out">⏻</button>
 </header>
 
 <main class:resting={restActive} class:hasbar={showActionBar}>
@@ -214,7 +222,25 @@
 		background: #f1f5f9;
 	}
 	.top {
+		display: flex;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 0.5rem;
 		padding: 1rem 1rem 0.25rem;
+	}
+	.signout {
+		flex: none;
+		min-width: 44px;
+		min-height: 44px;
+		border: none;
+		border-radius: 10px;
+		background: transparent;
+		color: #94a3b8;
+		font-size: 1.3rem;
+		cursor: pointer;
+	}
+	.signout:active {
+		background: #e2e8f0;
 	}
 	.eyebrow {
 		font-size: 0.72rem;

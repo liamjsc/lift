@@ -1,26 +1,24 @@
 import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from './db';
-import { exercise, sessionExercise, setEntry, user, workoutSession } from './db/schema';
+import { exercise, sessionExercise, setEntry, workoutSession } from './db/schema';
 
 /**
- * Server-side data + mutation helpers for the active-workout screen (Phase 4).
+ * Server-side data + mutation helpers for the active-workout screen (Phase 4 / 4c).
+ * Every function takes the authenticated `userId` (Better Auth session, wired in Phase 4b);
+ * all reads/mutations are scoped to that user.
  *
- * v1 model:
- *  - "Today's workout" = the single `workout_session` whose `date` is today (in APP_TZ)
- *    for the active user. It is created lazily (on the first mutation) so merely opening
- *    the screen never leaves an empty session behind.
- *  - "Previous" for an exercise = the sets from the most recent PRIOR session (date < today)
- *    that contained that exercise. Used both to render the read-only Previous column and to
- *    pre-fill a freshly-added exercise's set rows.
- *
- * Auth comes later (Phase 4b: Better Auth + Discord). For now everything runs against the
- * existing seeded user `liam`; `getActiveUserId()` is the single seam to replace then.
+ * Session model (Phase 4c lifecycle):
+ *  - The screen operates on the user's "current" session: an `active` session dated today,
+ *    else the most recent `planned` ("upcoming") session, else none (created lazily on the
+ *    first mutation so opening the screen never leaves an empty session behind).
+ *  - "Previous" for an exercise = the sets from the most recent COMPLETED session that
+ *    contained it — feeds the read-only Previous column and the pre-fill on a freshly added
+ *    exercise.
  */
 
 // Imported data is Pacific-aligned (session dates stored at 00:00 PT). Configurable via env.
 const APP_TZ = env.APP_TZ ?? 'America/Los_Angeles';
-const ACTIVE_USERNAME = 'liam';
 
 export type SetRow = {
 	id: string;
@@ -63,20 +61,6 @@ export function todayString(): string {
 	return new Intl.DateTimeFormat('en-CA', { timeZone: APP_TZ }).format(new Date());
 }
 
-let cachedUserId: string | null = null;
-/** Resolve the active user's internal id. Single seam to swap for real auth later. */
-export async function getActiveUserId(): Promise<string> {
-	if (cachedUserId) return cachedUserId;
-	const d = requireDb();
-	const rows = await d
-		.select({ id: user.id })
-		.from(user)
-		.where(eq(user.username, ACTIVE_USERNAME))
-		.limit(1);
-	if (!rows.length) throw new Error(`active user "${ACTIVE_USERNAME}" not found`);
-	cachedUserId = rows[0].id;
-	return cachedUserId;
-}
 
 type CurrentSession = {
 	id: string;

@@ -5,7 +5,6 @@ import {
 	addSet,
 	deleteSet,
 	finishWorkout,
-	getActiveUserId,
 	removeExercise,
 	reorderExercises,
 	searchExercises,
@@ -14,7 +13,8 @@ import {
 } from '$lib/server/workout';
 
 /** GET /workout/api?q=...  → exercise catalog search for the add-exercise picker. */
-export const GET: RequestHandler = async ({ url }) => {
+export const GET: RequestHandler = async ({ url, locals }) => {
+	if (!locals.user) throw error(401, 'not authenticated');
 	const q = url.searchParams.get('q') ?? '';
 	const results = await searchExercises(q);
 	return json({ results });
@@ -22,10 +22,11 @@ export const GET: RequestHandler = async ({ url }) => {
 
 /**
  * POST /workout/api  → single mutation dispatcher. Body: { action, ...args }.
- * Every action is scoped server-side to the active user's *today* session.
+ * Every action is scoped server-side to the authenticated user's current session.
  */
-export const POST: RequestHandler = async ({ request }) => {
-	const userId = await getActiveUserId();
+export const POST: RequestHandler = async ({ request, locals }) => {
+	if (!locals.user) throw error(401, 'not authenticated');
+	const userId = locals.user.id;
 	let body: { action?: string; [k: string]: unknown };
 	try {
 		body = await request.json();
