@@ -1,35 +1,42 @@
-# lift
+# lift — add a workout for your user
 
-> lift is a mobile web app for tracking strength workouts. An AI agent can set a user's
-> **upcoming** workout: the user then opens the app and taps **Start**, with every set
-> pre-filled. This file tells an agent how to authenticate and how to format a workout.
-> Machine-readable version: GET /api (JSON).
+> lift (https://lift-cyan.vercel.app) is a mobile app for tracking strength workouts. You are an
+> AI agent acting for a lift user. Your job: turn what the user wants (a routine, a "push day",
+> "progress last week's bench") into their **upcoming** workout. They then open the app and tap
+> **Start**, with every set pre-filled. This file is the complete playbook — follow it top to
+> bottom. (Machine-readable version of the contract: GET /api.)
 
-You are an agent acting for a lift user. Your job: translate the user's intent (a routine, a
-"push day", "progress last week's bench") into the exact JSON below and POST it. Do not invent
-your own shape — the API is strict and will reject anything else with actionable errors.
+If the user hasn't used lift before, that's fine — they create their account (Discord sign-in)
+as part of the approval step below. Nothing to set up first.
 
-## Authenticate (one-time per machine)
+## Quick start (recommended path)
 
-lift uses the OAuth 2.0 Device Authorization Grant (RFC 8628). A CLI cannot do an interactive
-redirect, so:
+The simplest way is the hosted CLI — it handles sign-in pairing and auth for you. Node 18+, no
+dependencies, no repo needed.
 
-1. `POST /api/auth/device/code` with `{ "client_id": "lift-cli" }` → returns `device_code`,
-   `user_code`, `verification_uri_complete`, `interval`, `expires_in`.
-2. Give the user the `verification_uri_complete` **link** to open in their browser (the code is
-   embedded in it — they don't type anything). They sign in if needed and click **Approve**. Relay
-   the link to the user even if you also try to open it locally — you may be running on a different
-   machine than their browser.
-3. Poll `POST /api/auth/device/token` with
-   `{ "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": "...", "client_id": "lift-cli" }`
-   every `interval` seconds. While pending it returns `{ "error": "authorization_pending" }`;
-   once approved it returns `{ "access_token": "..." }`.
-4. Store `access_token` and send it as `Authorization: Bearer <access_token>` on the endpoints
-   below. (The reference CLI `scripts/lift-agent.mjs link` does all of this.)
+1. **Pair (one-time per machine).** Run:
+   ```sh
+   curl -s https://lift-cyan.vercel.app/lift-agent.mjs -o lift-agent.mjs
+   node lift-agent.mjs link
+   ```
+   This prints (and opens) an approval link. **Give that link to the user** and ask them to open
+   it, sign in with Discord if prompted, and click **Approve**. (Relay the link even if it also
+   opens locally — you may be on a different machine than their browser.) The command finishes once
+   they approve, caching a token at `~/.config/lift/credentials`.
 
-## Set the upcoming workout
+2. **Build the workout JSON** in the shape under "The workout JSON" below.
 
-`POST /api/workouts` with `Authorization: Bearer <token>` and this body:
+3. **Push it:**
+   ```sh
+   node lift-agent.mjs push workout.json     # or:  echo '<json>' | node lift-agent.mjs push -
+   ```
+   On success: tell the user to open https://lift-cyan.vercel.app/workout and tap **Start**.
+   Other commands: `node lift-agent.mjs get` (current upcoming), `clear`, `help`.
+
+Handle errors by fixing and re-pushing: unknown exercise → it lists suggestions; an upcoming
+workout already exists → add `"replace": true`; token expired → run `link` again.
+
+## The workout JSON
 
 ```json
 {
@@ -44,43 +51,31 @@ redirect, so:
 }
 ```
 
-- `title`, `date` (YYYY-MM-DD, defaults to today), `replace` are optional.
-- `exercises` is required and non-empty. Each needs a `name`.
-- `name` resolves against the catalog + aliases, case-insensitive. To check a name first:
-  `GET /api/exercises?q=incline%20press` (bearer auth) → returns matches.
+- `title`, `date` (YYYY-MM-DD, defaults to today), `replace` are optional. `exercises` is required
+  and non-empty; each needs a `name`.
+- `name` resolves against the catalog + aliases, case-insensitive. Unknown names come back with
+  suggestions; you can also search: `GET /api/exercises?q=incline%20press`.
 - A set recognizes only `weight` and `reps`. **Weights are in POUNDS** — convert kg yourself;
-  there is no unit field. Bodyweight: omit `weight` (or `null`).
+  there is no unit field. Bodyweight: omit `weight`.
 - Sets are created **uncompleted** — they are the prefill the user confirms during the workout.
+- **Not supported:** supersets, circuits, RPE, tempo, rest timers, time/distance work (planks,
+  runs). Put such intent in the `title` or omit it. Extra fields on a set cause a 400 — send the
+  exact shape above.
 
-### What is NOT supported (model it differently)
-Supersets, circuits, RPE, tempo, rest timers, time- or distance-based work (planks, runs).
-Put any such intent in the `title` (e.g. "Push day — superset A1/A2") or omit it. Do not add
-extra fields to sets; they cause a 400.
+## If you'd rather call the HTTP API directly (instead of the CLI)
 
-## Responses
+Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
 
-- `201` → `{ "sessionId", "status": "planned", "url": "/workout" }`. Tell the user to open the
-  app and tap Start.
-- `400 invalid_workout` → `{ "problems": [ ... ] }`. Fix each problem and resend.
-- `409 upcoming_exists` → an upcoming workout already exists; resend with `"replace": true`.
-- `422 unresolved_exercises` → `{ "unresolved": [ { "name", "suggestions": [...] } ] }`. Pick a
-  suggestion (or search) and resend.
-- `401` → token missing/expired; re-run pairing.
-
-## Other endpoints (bearer auth)
-- `GET /api/workouts` — the current upcoming workout, or `{ "upcoming": null }`.
-- `DELETE /api/workouts` — clear the upcoming workout.
-- `GET /api/exercises?q=` — search the exercise catalog.
-
-## Reference client (optional — you can also just call the HTTP API above)
-A standalone CLI is hosted at `/lift-agent.mjs` (no repo needed, no dependencies, Node 18+):
-
-```sh
-curl -s https://lift-cyan.vercel.app/lift-agent.mjs -o lift-agent.mjs
-node lift-agent.mjs help     # authoritative usage + the workout JSON schema
-node lift-agent.mjs link     # one-time pairing (opens the browser; user clicks Approve)
-node lift-agent.mjs push -   # pipe the workout JSON on stdin  (or: push <file.json>)
-```
-
-It implements the device pairing and Bearer auth for you and caches the token at
-`~/.config/lift/credentials`. (Same file as `scripts/lift-agent.mjs` if you have the repo.)
+1. `POST /api/auth/device/code` with `{ "client_id": "lift-cli" }` → `device_code`, `user_code`,
+   `verification_uri_complete`, `interval`, `expires_in`.
+2. Give the user the `verification_uri_complete` **link** (code embedded; they sign in + Approve).
+3. Poll `POST /api/auth/device/token` with `{ "grant_type":
+   "urn:ietf:params:oauth:grant-type:device_code", "device_code": "...", "client_id": "lift-cli" }`
+   every `interval`s — `{ "error": "authorization_pending" }` until approved, then `{ "access_token" }`.
+4. Send `Authorization: Bearer <access_token>` on:
+   - `POST /api/workouts` — set the upcoming workout (body = the JSON above). 201 →
+     `{ sessionId, status, url }`. Errors: 400 `invalid_workout` `{ problems[] }`,
+     409 `upcoming_exists`, 422 `unresolved_exercises` `{ unresolved[] }`, 401 (re-pair).
+   - `GET /api/workouts` — current upcoming, or `{ "upcoming": null }`.
+   - `DELETE /api/workouts` — clear it.
+   - `GET /api/exercises?q=` — search the catalog.
