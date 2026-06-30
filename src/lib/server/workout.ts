@@ -506,6 +506,90 @@ export class UpcomingExistsError extends Error {
 }
 
 /**
+ * Validate + normalize an agent-supplied request body into an UpcomingSpec. We force callers
+ * to our standard rather than guessing at variant shapes (lbs/kg, "3x8" strings, etc.) — the
+ * agent translates, and gets precise field-level errors back if it doesn't. Returns the spec
+ * or a list of problems (→ 400) so the agent can self-correct.
+ */
+export function validateUpcomingSpec(
+	body: unknown
+): { spec: UpcomingSpec } | { problems: string[] } {
+	const problems: string[] = [];
+	if (body == null || typeof body !== 'object') return { problems: ['body must be a JSON object'] };
+	const b = body as Record<string, unknown>;
+
+	if (b.unit != null && !['lb', 'lbs', 'pound', 'pounds'].includes(String(b.unit).toLowerCase())) {
+		problems.push(`unit "${b.unit}" not supported — weights are in pounds; omit "unit" or use "lb"`);
+	}
+	if (b.date != null && !/^\d{4}-\d{2}-\d{2}$/.test(String(b.date))) {
+		problems.push(`date "${b.date}" must be in YYYY-MM-DD format`);
+	}
+	if (!Array.isArray(b.exercises) || b.exercises.length === 0) {
+		problems.push('"exercises" must be a non-empty array');
+	}
+
+	const exercises: UpcomingSpec['exercises'] = [];
+	if (Array.isArray(b.exercises)) {
+		b.exercises.forEach((exRaw, i) => {
+			if (exRaw == null || typeof exRaw !== 'object') {
+				problems.push(`exercises[${i}] must be an object`);
+				return;
+			}
+			const ex = exRaw as Record<string, unknown>;
+			const name = typeof ex.name === 'string' ? ex.name : undefined;
+			const exerciseId = typeof ex.exerciseId === 'string' ? ex.exerciseId : undefined;
+			if (!name && !exerciseId) problems.push(`exercises[${i}] needs a "name" (or "exerciseId")`);
+
+			const sets: { weight?: number | null; reps?: number | null }[] = [];
+			if (ex.sets != null && !Array.isArray(ex.sets)) {
+				problems.push(`exercises[${i}].sets must be an array`);
+			} else if (Array.isArray(ex.sets)) {
+				ex.sets.forEach((sRaw, j) => {
+					if (sRaw == null || typeof sRaw !== 'object') {
+						problems.push(`exercises[${i}].sets[${j}] must be an object`);
+						return;
+					}
+					const s = sRaw as Record<string, unknown>;
+					const at = `exercises[${i}].sets[${j}]`;
+					let weight: number | null | undefined;
+					let reps: number | null | undefined;
+					if ('weight' in s) {
+						if (s.weight === null) weight = null;
+						else if (typeof s.weight === 'number') weight = s.weight;
+						else if (typeof s.weight === 'string' && s.weight.trim() !== '' && !isNaN(Number(s.weight)))
+							weight = Number(s.weight);
+						else problems.push(`${at}.weight must be a number (lb) or null`);
+					}
+					if ('reps' in s) {
+						if (s.reps === null) reps = null;
+						else if (Number.isInteger(s.reps)) reps = s.reps as number;
+						else if (typeof s.reps === 'string' && /^\d+$/.test(s.reps.trim())) reps = Number(s.reps);
+						else problems.push(`${at}.reps must be an integer or null`);
+					}
+					// Catch wrong field names (e.g. {lbs, rep}) instead of silently dropping the set.
+					const keys = Object.keys(s);
+					if (keys.length > 0 && !('weight' in s) && !('reps' in s)) {
+						problems.push(`${at} has unrecognized fields (${keys.join(', ')}) — use "weight" and/or "reps"`);
+					}
+					sets.push({ weight, reps });
+				});
+			}
+			exercises.push({ name, exerciseId, sets });
+		});
+	}
+
+	if (problems.length) return { problems };
+	return {
+		spec: {
+			title: typeof b.title === 'string' ? b.title : null,
+			date: typeof b.date === 'string' ? b.date : null,
+			replace: b.replace === true,
+			exercises
+		}
+	};
+}
+
+/**
  * Create (or replace) the user's upcoming `planned` workout from an agent-supplied spec.
  * Resolves every exercise name first; if any fail, throws UnresolvedExercisesError (no
  * partial workout). Sets are created uncompleted — they become the screen's pre-fill.

@@ -1,0 +1,75 @@
+# lift
+
+> lift is a mobile web app for tracking strength workouts. An AI agent can set a user's
+> **upcoming** workout: the user then opens the app and taps **Start**, with every set
+> pre-filled. This file tells an agent how to authenticate and how to format a workout.
+> Machine-readable version: GET /api (JSON).
+
+You are an agent acting for a lift user. Your job: translate the user's intent (a routine, a
+"push day", "progress last week's bench") into the exact JSON below and POST it. Do not invent
+your own shape — the API is strict and will reject anything else with actionable errors.
+
+## Authenticate (one-time per machine)
+
+lift uses the OAuth 2.0 Device Authorization Grant (RFC 8628). A CLI cannot do an interactive
+redirect, so:
+
+1. `POST /api/auth/device/code` with `{ "client_id": "lift-cli" }` → returns `device_code`,
+   `user_code`, `verification_uri_complete`, `interval`, `expires_in`.
+2. Show the user `verification_uri_complete` (open it in their browser) and the `user_code`.
+   They sign in and click **Approve**.
+3. Poll `POST /api/auth/device/token` with
+   `{ "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": "...", "client_id": "lift-cli" }`
+   every `interval` seconds. While pending it returns `{ "error": "authorization_pending" }`;
+   once approved it returns `{ "access_token": "..." }`.
+4. Store `access_token` and send it as `Authorization: Bearer <access_token>` on the endpoints
+   below. (The reference CLI `scripts/lift-agent.mjs link` does all of this.)
+
+## Set the upcoming workout
+
+`POST /api/workouts` with `Authorization: Bearer <token>` and this body:
+
+```json
+{
+  "title": "Push day",
+  "date": "2026-07-01",
+  "replace": true,
+  "exercises": [
+    { "name": "Bench press", "sets": [ { "weight": 135, "reps": 8 }, { "weight": 135, "reps": 8 } ] },
+    { "name": "Overhead press", "sets": [ { "weight": 95, "reps": 5 } ] },
+    { "name": "Pull-up", "sets": [ { "reps": 8 }, { "reps": 6 } ] }
+  ]
+}
+```
+
+- `title`, `date` (YYYY-MM-DD, defaults to today), `replace` are optional.
+- `exercises` is required and non-empty. Each needs a `name`.
+- `name` resolves against the catalog + aliases, case-insensitive. To check a name first:
+  `GET /api/exercises?q=incline%20press` (bearer auth) → returns matches.
+- A set recognizes only `weight` and `reps`. **Weights are in POUNDS** — convert kg yourself;
+  there is no unit field. Bodyweight: omit `weight` (or `null`).
+- Sets are created **uncompleted** — they are the prefill the user confirms during the workout.
+
+### What is NOT supported (model it differently)
+Supersets, circuits, RPE, tempo, rest timers, time- or distance-based work (planks, runs).
+Put any such intent in the `title` (e.g. "Push day — superset A1/A2") or omit it. Do not add
+extra fields to sets; they cause a 400.
+
+## Responses
+
+- `201` → `{ "sessionId", "status": "planned", "url": "/workout" }`. Tell the user to open the
+  app and tap Start.
+- `400 invalid_workout` → `{ "problems": [ ... ] }`. Fix each problem and resend.
+- `409 upcoming_exists` → an upcoming workout already exists; resend with `"replace": true`.
+- `422 unresolved_exercises` → `{ "unresolved": [ { "name", "suggestions": [...] } ] }`. Pick a
+  suggestion (or search) and resend.
+- `401` → token missing/expired; re-run pairing.
+
+## Other endpoints (bearer auth)
+- `GET /api/workouts` — the current upcoming workout, or `{ "upcoming": null }`.
+- `DELETE /api/workouts` — clear the upcoming workout.
+- `GET /api/exercises?q=` — search the exercise catalog.
+
+## Reference client
+`scripts/lift-agent.mjs` in the lift repo: `link`, `push <file|->`, `get`, `clear`. Run it with
+`help` for the authoritative usage.

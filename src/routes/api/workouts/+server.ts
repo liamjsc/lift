@@ -6,7 +6,7 @@ import {
 	getUpcomingWorkout,
 	UnresolvedExercisesError,
 	UpcomingExistsError,
-	type UpcomingSpec
+	validateUpcomingSpec
 } from '$lib/server/workout';
 
 /**
@@ -21,17 +21,21 @@ import {
 
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) throw error(401, 'not authenticated');
-	let body: UpcomingSpec;
+	let body: unknown;
 	try {
 		body = await request.json();
 	} catch {
 		throw error(400, 'invalid JSON body');
 	}
-	if (!Array.isArray(body.exercises) || body.exercises.length === 0) {
-		throw error(400, 'exercises[] is required');
+	const validated = validateUpcomingSpec(body);
+	if ('problems' in validated) {
+		return json(
+			{ error: 'invalid_workout', problems: validated.problems, schema: '/llms.txt' },
+			{ status: 400 }
+		);
 	}
 	try {
-		const { sessionId } = await createUpcomingWorkout(locals.user.id, body);
+		const { sessionId } = await createUpcomingWorkout(locals.user.id, validated.spec);
 		return json({ sessionId, status: 'planned', url: '/workout' }, { status: 201 });
 	} catch (e) {
 		if (e instanceof UnresolvedExercisesError) {

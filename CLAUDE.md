@@ -21,6 +21,12 @@ Exercise names resolve via the catalog + aliases (unknown → 422 with suggestio
 `GET /api/exercises?q=` to search). Weights in lb; sets are created uncompleted (the prefill).
 Run `node scripts/lift-agent.mjs help` for the authoritative format + an example.
 
+**Agent discovery (any user, any machine):** the app self-describes over HTTP — `GET /llms.txt`
+(markdown, in `static/llms.txt`) and `GET /api` (JSON) document the auth flow + the exact workout
+schema. An agent that only has the app URL can read those and self-onboard. The API is strict:
+input is validated (`validateUpcomingSpec`) and malformed bodies return 400 with a `problems`
+list — callers normalize to our schema, we don't guess at variant formats.
+
 ## Architecture
 
 - Schema: `src/lib/server/db/schema.ts` (Drizzle). Migrations in `drizzle/`, applied with
