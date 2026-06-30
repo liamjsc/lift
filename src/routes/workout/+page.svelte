@@ -19,7 +19,9 @@
 	let sheetOpen = $state(false);
 	let flash = $state<string | null>(null);
 
-	// Rest timer
+	// Rest timer. Hidden for now — flip to true to re-enable (auto-start on set completion +
+	// the bottom countdown bar). All the timer code below is kept intact behind this flag.
+	const REST_TIMER_ENABLED = false;
 	const REST_DEFAULT = 120;
 	let restSeconds = $state(0);
 	let restActive = $state(false);
@@ -71,7 +73,7 @@
 		// Completing a set on the upcoming (planned) workout implicitly starts it (server mirrors this).
 		if (nowDone) {
 			if (status === 'planned') status = 'active';
-			startRest();
+			if (REST_TIMER_ENABLED) startRest();
 		}
 	}
 
