@@ -1,4 +1,5 @@
 import { betterAuth } from 'better-auth';
+import { bearer } from 'better-auth/plugins';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
@@ -38,8 +39,9 @@ export const auth = betterAuth({
 		// Our uuid columns use defaultRandom(); let the DB mint ids instead of Better Auth.
 		database: { generateId: false }
 	},
-	// Must be last — lets Better Auth set cookies through SvelteKit's response.
-	plugins: [sveltekitCookies(getRequestEvent)]
+	// `bearer` lets an agent authenticate with `Authorization: Bearer <session token>` instead
+	// of a cookie (Phase 4c). `sveltekitCookies` MUST stay last.
+	plugins: [bearer(), sveltekitCookies(getRequestEvent)]
 });
 
 export type Auth = typeof auth;

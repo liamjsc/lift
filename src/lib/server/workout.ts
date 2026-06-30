@@ -1,7 +1,7 @@
 import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from './db';
-import { exercise, sessionExercise, setEntry, workoutSession } from './db/schema';
+import { exercise, exerciseAlias, sessionExercise, setEntry, workoutSession } from './db/schema';
 
 /**
  * Server-side data + mutation helpers for the active-workout screen (Phase 4 / 4c).
@@ -454,4 +454,175 @@ export async function searchExercises(
 		limit ${limit}
 	`);
 	return result.rows as { id: string; name: string; loadType: string; equipment: string | null }[];
+}
+
+// ----- Phase 4c: agent-authored "upcoming" workouts ---------------------------------------
+
+/** Resolve an exercise by exact (case-insensitive) name or alias. Null if no match. */
+export async function resolveExerciseByName(name: string): Promise<string | null> {
+	const d = requireDb();
+	const n = name.trim();
+	if (!n) return null;
+	const byName = await d
+		.select({ id: exercise.id })
+		.from(exercise)
+		.where(sql`lower(${exercise.name}) = lower(${n})`)
+		.limit(1);
+	if (byName.length) return byName[0].id;
+	const byAlias = await d
+		.select({ id: exerciseAlias.exerciseId })
+		.from(exerciseAlias)
+		.where(sql`lower(${exerciseAlias.alias}) = lower(${n})`)
+		.limit(1);
+	return byAlias.length ? byAlias[0].id : null;
+}
+
+export type UpcomingSpec = {
+	title?: string | null;
+	date?: string | null;
+	replace?: boolean;
+	exercises: {
+		name?: string;
+		exerciseId?: string;
+		sets: { weight?: number | string | null; reps?: number | null }[];
+	}[];
+};
+
+/** Thrown when one or more exercise names can't be resolved; the endpoint maps it to 422. */
+export class UnresolvedExercisesError extends Error {
+	unresolved: { name: string; suggestions: string[] }[];
+	constructor(unresolved: { name: string; suggestions: string[] }[]) {
+		super('unresolved exercises');
+		this.name = 'UnresolvedExercisesError';
+		this.unresolved = unresolved;
+	}
+}
+/** Thrown when an upcoming workout already exists and `replace` wasn't set (→ 409). */
+export class UpcomingExistsError extends Error {
+	constructor() {
+		super('an upcoming workout already exists');
+		this.name = 'UpcomingExistsError';
+	}
+}
+
+/**
+ * Create (or replace) the user's upcoming `planned` workout from an agent-supplied spec.
+ * Resolves every exercise name first; if any fail, throws UnresolvedExercisesError (no
+ * partial workout). Sets are created uncompleted — they become the screen's pre-fill.
+ */
+export async function createUpcomingWorkout(
+	userId: string,
+	spec: UpcomingSpec
+): Promise<{ sessionId: string }> {
+	const d = requireDb();
+
+	// Resolve all exercises up front.
+	const resolved: { exerciseId: string; sets: UpcomingSpec['exercises'][number]['sets'] }[] = [];
+	const unresolved: { name: string; suggestions: string[] }[] = [];
+	for (const ex of spec.exercises) {
+		let id = ex.exerciseId ?? null;
+		if (!id && ex.name) id = await resolveExerciseByName(ex.name);
+		if (!id) {
+			const sugg = ex.name ? await searchExercises(ex.name, 5) : [];
+			unresolved.push({ name: ex.name ?? '(no name)', suggestions: sugg.map((s) => s.name) });
+		} else {
+			resolved.push({ exerciseId: id, sets: ex.sets ?? [] });
+		}
+	}
+	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+
+	// Handle an existing upcoming workout.
+	const existing = await d
+		.select({ id: workoutSession.id })
+		.from(workoutSession)
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')));
+	if (existing.length) {
+		if (!spec.replace) throw new UpcomingExistsError();
+		await d.delete(workoutSession).where(
+			and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned'))
+		);
+	}
+
+	const ws = await d
+		.insert(workoutSession)
+		.values({
+			userId,
+			date: spec.date ?? todayString(),
+			title: spec.title ?? null,
+			status: 'planned',
+			source: 'agent'
+		})
+		.returning({ id: workoutSession.id });
+	const sessionId = ws[0].id;
+
+	for (let i = 0; i < resolved.length; i++) {
+		const r = resolved[i];
+		const se = await d
+			.insert(sessionExercise)
+			.values({ sessionId, exerciseId: r.exerciseId, orderIndex: i })
+			.returning({ id: sessionExercise.id });
+		const seId = se[0].id;
+		const rows = (r.sets.length ? r.sets : [{ weight: null, reps: null }]).map((s, j) => ({
+			sessionExerciseId: seId,
+			orderIndex: j,
+			weight: s.weight == null ? null : String(s.weight),
+			reps: s.reps ?? null
+		}));
+		await d.insert(setEntry).values(rows);
+	}
+	return { sessionId };
+}
+
+export type UpcomingWorkout = {
+	sessionId: string;
+	title: string | null;
+	date: string;
+	exercises: { name: string; loadType: string; sets: { weight: string | null; reps: number | null }[] }[];
+};
+
+/** The user's current upcoming (planned) workout, or null. */
+export async function getUpcomingWorkout(userId: string): Promise<UpcomingWorkout | null> {
+	const d = requireDb();
+	const ws = await d
+		.select({ id: workoutSession.id, title: workoutSession.title, date: workoutSession.date })
+		.from(workoutSession)
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')))
+		.orderBy(desc(workoutSession.createdAt))
+		.limit(1);
+	if (!ws.length) return null;
+	const rows = await d
+		.select({
+			seId: sessionExercise.id,
+			order: sessionExercise.orderIndex,
+			name: exercise.name,
+			loadType: exercise.loadType,
+			weight: setEntry.weight,
+			reps: setEntry.reps,
+			setOrder: setEntry.orderIndex
+		})
+		.from(sessionExercise)
+		.innerJoin(exercise, eq(exercise.id, sessionExercise.exerciseId))
+		.leftJoin(setEntry, eq(setEntry.sessionExerciseId, sessionExercise.id))
+		.where(eq(sessionExercise.sessionId, ws[0].id))
+		.orderBy(asc(sessionExercise.orderIndex), asc(setEntry.orderIndex));
+	const exercises: UpcomingWorkout['exercises'] = [];
+	let curSe: string | null = null;
+	for (const r of rows) {
+		if (curSe !== r.seId) {
+			exercises.push({ name: r.name, loadType: r.loadType, sets: [] });
+			curSe = r.seId;
+		}
+		if (r.setOrder !== null) exercises[exercises.length - 1].sets.push({ weight: r.weight, reps: r.reps });
+	}
+	return { sessionId: ws[0].id, title: ws[0].title, date: ws[0].date, exercises };
+}
+
+/** Clear the user's upcoming (planned) workout(s). Returns how many were removed. */
+export async function clearUpcomingWorkout(userId: string): Promise<number> {
+	const d = requireDb();
+	const del = await d
+		.delete(workoutSession)
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')))
+		.returning({ id: workoutSession.id });
+	return del.length;
 }
