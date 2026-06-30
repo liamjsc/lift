@@ -33,7 +33,23 @@ export const GET: RequestHandler = async ({ url }) => {
 			clearUpcoming: { method: 'DELETE', path: '/api/workouts', auth: 'bearer' },
 			searchExercises: { method: 'GET', path: '/api/exercises?q=', auth: 'bearer' },
 			getGoals: { method: 'GET', path: '/api/goals', auth: 'bearer' },
-			setGoals: { method: 'POST', path: '/api/goals', auth: 'bearer' }
+			setGoals: { method: 'POST', path: '/api/goals', auth: 'bearer' },
+			importHistory: { method: 'POST', path: '/api/import', auth: 'bearer' }
+		},
+		importSchema: {
+			replace: 'boolean (optional; overwrite a workout already imported for the same date+title)',
+			workouts: [
+				{
+					date: 'YYYY-MM-DD (required — the day the workout happened)',
+					title: 'string (optional)',
+					exercises: [
+						{
+							name: 'string — resolved against the catalog + aliases',
+							sets: [{ weight: 'number, pounds (optional/null for bodyweight)', reps: 'integer (optional/null)' }]
+						}
+					]
+				}
+			]
 		},
 		goalsSchema: {
 			goals: 'object mapping Big-6 group (Chest, Back, Shoulders, Arms, Legs, Core) → positive integer of working sets/week; any subset'

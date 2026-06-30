@@ -506,6 +506,53 @@ export class UpcomingExistsError extends Error {
 }
 
 /**
+ * Validate one exercise's `sets` array into normalized {weight, reps}. Shared by the upcoming
+ * and the history-import validators. `at` is the field path used in problem messages.
+ */
+function parseSets(
+	raw: unknown,
+	problems: string[],
+	at: string
+): { weight?: number | null; reps?: number | null }[] {
+	const sets: { weight?: number | null; reps?: number | null }[] = [];
+	if (raw != null && !Array.isArray(raw)) {
+		problems.push(`${at} must be an array`);
+		return sets;
+	}
+	if (!Array.isArray(raw)) return sets;
+	raw.forEach((sRaw, j) => {
+		if (sRaw == null || typeof sRaw !== 'object') {
+			problems.push(`${at}[${j}] must be an object`);
+			return;
+		}
+		const s = sRaw as Record<string, unknown>;
+		const where = `${at}[${j}]`;
+		let weight: number | null | undefined;
+		let reps: number | null | undefined;
+		if ('weight' in s) {
+			if (s.weight === null) weight = null;
+			else if (typeof s.weight === 'number') weight = s.weight;
+			else if (typeof s.weight === 'string' && s.weight.trim() !== '' && !isNaN(Number(s.weight)))
+				weight = Number(s.weight);
+			else problems.push(`${where}.weight must be a number (lb) or null`);
+		}
+		if ('reps' in s) {
+			if (s.reps === null) reps = null;
+			else if (Number.isInteger(s.reps)) reps = s.reps as number;
+			else if (typeof s.reps === 'string' && /^\d+$/.test(s.reps.trim())) reps = Number(s.reps);
+			else problems.push(`${where}.reps must be an integer or null`);
+		}
+		// Catch wrong field names (e.g. {lbs, rep}) instead of silently dropping the set.
+		const keys = Object.keys(s);
+		if (keys.length > 0 && !('weight' in s) && !('reps' in s)) {
+			problems.push(`${where} has unrecognized fields (${keys.join(', ')}) — use "weight" and/or "reps"`);
+		}
+		sets.push({ weight, reps });
+	});
+	return sets;
+}
+
+/**
  * Validate + normalize an agent-supplied request body into an UpcomingSpec. We force callers
  * to our standard rather than guessing at variant shapes (lbs/kg, "3x8" strings, etc.) — the
  * agent translates, and gets precise field-level errors back if it doesn't. Returns the spec
@@ -540,40 +587,7 @@ export function validateUpcomingSpec(
 			const exerciseId = typeof ex.exerciseId === 'string' ? ex.exerciseId : undefined;
 			if (!name && !exerciseId) problems.push(`exercises[${i}] needs a "name" (or "exerciseId")`);
 
-			const sets: { weight?: number | null; reps?: number | null }[] = [];
-			if (ex.sets != null && !Array.isArray(ex.sets)) {
-				problems.push(`exercises[${i}].sets must be an array`);
-			} else if (Array.isArray(ex.sets)) {
-				ex.sets.forEach((sRaw, j) => {
-					if (sRaw == null || typeof sRaw !== 'object') {
-						problems.push(`exercises[${i}].sets[${j}] must be an object`);
-						return;
-					}
-					const s = sRaw as Record<string, unknown>;
-					const at = `exercises[${i}].sets[${j}]`;
-					let weight: number | null | undefined;
-					let reps: number | null | undefined;
-					if ('weight' in s) {
-						if (s.weight === null) weight = null;
-						else if (typeof s.weight === 'number') weight = s.weight;
-						else if (typeof s.weight === 'string' && s.weight.trim() !== '' && !isNaN(Number(s.weight)))
-							weight = Number(s.weight);
-						else problems.push(`${at}.weight must be a number (lb) or null`);
-					}
-					if ('reps' in s) {
-						if (s.reps === null) reps = null;
-						else if (Number.isInteger(s.reps)) reps = s.reps as number;
-						else if (typeof s.reps === 'string' && /^\d+$/.test(s.reps.trim())) reps = Number(s.reps);
-						else problems.push(`${at}.reps must be an integer or null`);
-					}
-					// Catch wrong field names (e.g. {lbs, rep}) instead of silently dropping the set.
-					const keys = Object.keys(s);
-					if (keys.length > 0 && !('weight' in s) && !('reps' in s)) {
-						problems.push(`${at} has unrecognized fields (${keys.join(', ')}) — use "weight" and/or "reps"`);
-					}
-					sets.push({ weight, reps });
-				});
-			}
+			const sets = parseSets(ex.sets, problems, `exercises[${i}].sets`);
 			exercises.push({ name, exerciseId, sets });
 		});
 	}
@@ -709,4 +723,173 @@ export async function clearUpcomingWorkout(userId: string): Promise<number> {
 		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')))
 		.returning({ id: workoutSession.id });
 	return del.length;
+}
+
+// ----- Batch history import (agent-authored onboarding) -----------------------------------
+
+/** True if the user has any completed (logged or imported) session — used to gate onboarding. */
+export async function hasCompletedSessions(userId: string): Promise<boolean> {
+	const d = requireDb();
+	const rows = await d
+		.select({ id: workoutSession.id })
+		.from(workoutSession)
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'completed')))
+		.limit(1);
+	return rows.length > 0;
+}
+
+export type ImportSpec = {
+	replace?: boolean;
+	workouts: {
+		date: string;
+		title?: string | null;
+		exercises: {
+			name?: string;
+			exerciseId?: string;
+			sets: { weight?: number | string | null; reps?: number | null }[];
+		}[];
+	}[];
+};
+
+/**
+ * Validate an agent-supplied batch of PAST workouts into an ImportSpec. Same set shape as the
+ * upcoming API, but each workout carries a required `date` (these become completed history) and
+ * they arrive as a `workouts` array. Strict — returns field-level `problems` (→ 400) to fix.
+ */
+export function validateImportSpec(body: unknown): { spec: ImportSpec } | { problems: string[] } {
+	const problems: string[] = [];
+	if (body == null || typeof body !== 'object') return { problems: ['body must be a JSON object'] };
+	const b = body as Record<string, unknown>;
+	if (!Array.isArray(b.workouts) || b.workouts.length === 0) {
+		return { problems: ['"workouts" must be a non-empty array of past sessions'] };
+	}
+	if (b.workouts.length > 500) {
+		problems.push('"workouts" is capped at 500 per request — split large histories into batches');
+	}
+	const workouts: ImportSpec['workouts'] = [];
+	b.workouts.forEach((wRaw, i) => {
+		const at = `workouts[${i}]`;
+		if (wRaw == null || typeof wRaw !== 'object') {
+			problems.push(`${at} must be an object`);
+			return;
+		}
+		const wk = wRaw as Record<string, unknown>;
+		const date = typeof wk.date === 'string' ? wk.date : '';
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+			problems.push(`${at}.date is required and must be YYYY-MM-DD (the day the workout happened)`);
+		}
+		if (!Array.isArray(wk.exercises) || wk.exercises.length === 0) {
+			problems.push(`${at}.exercises must be a non-empty array`);
+		}
+		const exercises: ImportSpec['workouts'][number]['exercises'] = [];
+		if (Array.isArray(wk.exercises)) {
+			wk.exercises.forEach((exRaw, k) => {
+				const eat = `${at}.exercises[${k}]`;
+				if (exRaw == null || typeof exRaw !== 'object') {
+					problems.push(`${eat} must be an object`);
+					return;
+				}
+				const ex = exRaw as Record<string, unknown>;
+				const name = typeof ex.name === 'string' ? ex.name : undefined;
+				const exerciseId = typeof ex.exerciseId === 'string' ? ex.exerciseId : undefined;
+				if (!name && !exerciseId) problems.push(`${eat} needs a "name" (or "exerciseId")`);
+				exercises.push({ name, exerciseId, sets: parseSets(ex.sets, problems, `${eat}.sets`) });
+			});
+		}
+		workouts.push({ date, title: typeof wk.title === 'string' ? wk.title : null, exercises });
+	});
+	if (problems.length) return { problems };
+	return { spec: { replace: b.replace === true, workouts } };
+}
+
+/**
+ * Batch-ingest past workouts as completed history (source='import'). Resolves every exercise name
+ * across the whole batch first — any miss → UnresolvedExercisesError (422), no partial import.
+ * Idempotent per (date, title): a workout already imported for that day+title is skipped, unless
+ * `replace` is set (then the prior import for that day+title is overwritten). Sets are stored
+ * completed (dated to the workout), so they populate history, volume, and the dashboard.
+ */
+export async function importHistory(
+	userId: string,
+	spec: ImportSpec
+): Promise<{ imported: number; skipped: number; sets: number; sessionIds: string[] }> {
+	const d = requireDb();
+
+	// Resolve all names up front (cached); collect each distinct unresolved name once.
+	const cache = new Map<string, string | null>();
+	const resolve = async (name: string): Promise<string | null> => {
+		const key = name.trim().toLowerCase();
+		if (cache.has(key)) return cache.get(key)!;
+		const id = await resolveExerciseByName(name);
+		cache.set(key, id);
+		return id;
+	};
+	const unresolved: { name: string; suggestions: string[] }[] = [];
+	const flagged = new Set<string>();
+	for (const wk of spec.workouts) {
+		for (const ex of wk.exercises) {
+			if (ex.exerciseId || !ex.name) continue;
+			const id = await resolve(ex.name);
+			if (!id && !flagged.has(ex.name.toLowerCase())) {
+				flagged.add(ex.name.toLowerCase());
+				const sugg = await searchExercises(ex.name, 5);
+				unresolved.push({ name: ex.name, suggestions: sugg.map((s) => s.name) });
+			}
+		}
+	}
+	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+
+	let imported = 0;
+	let skipped = 0;
+	let setCount = 0;
+	const sessionIds: string[] = [];
+	for (const wk of spec.workouts) {
+		const title = wk.title ?? null;
+		const dupe = and(
+			eq(workoutSession.userId, userId),
+			eq(workoutSession.date, wk.date),
+			eq(workoutSession.source, 'import'),
+			title == null ? sql`${workoutSession.title} is null` : eq(workoutSession.title, title)
+		);
+		const existing = await d.select({ id: workoutSession.id }).from(workoutSession).where(dupe);
+		if (existing.length) {
+			if (!spec.replace) {
+				skipped++;
+				continue;
+			}
+			await d.delete(workoutSession).where(
+				inArray(workoutSession.id, existing.map((e) => e.id))
+			);
+		}
+
+		const loggedAt = new Date(`${wk.date}T12:00:00Z`); // noon UTC — stable, no day-shift
+		const ws = await d
+			.insert(workoutSession)
+			.values({ userId, date: wk.date, title, status: 'completed', source: 'import', endedAt: loggedAt })
+			.returning({ id: workoutSession.id });
+		const sessionId = ws[0].id;
+		sessionIds.push(sessionId);
+		imported++;
+
+		for (let i = 0; i < wk.exercises.length; i++) {
+			const ex = wk.exercises[i];
+			const exId = ex.exerciseId ?? (await resolve(ex.name!));
+			if (!exId) continue; // guaranteed resolved by the pre-pass
+			const se = await d
+				.insert(sessionExercise)
+				.values({ sessionId, exerciseId: exId, orderIndex: i })
+				.returning({ id: sessionExercise.id });
+			const seId = se[0].id;
+			const rows = (ex.sets.length ? ex.sets : [{ weight: null, reps: null }]).map((s, j) => ({
+				sessionExerciseId: seId,
+				orderIndex: j,
+				weight: s.weight == null ? null : String(s.weight),
+				reps: s.reps ?? null,
+				completedAt: loggedAt
+			}));
+			await d.insert(setEntry).values(rows);
+			setCount += rows.length;
+		}
+	}
+	return { imported, skipped, sets: setCount, sessionIds };
 }

@@ -85,3 +85,43 @@ Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
      `{ "goals": { "Chest": 14, "Back": 18 } }` (any subset of the Big-6: Chest, Back, Shoulders,
      Arms, Legs, Core; each a positive integer of working sets/week). Returns the merged `{ goals }`.
      Bad group names or non-positive values → 400 `invalid_goals` `{ problems[] }`.
+   - `POST /api/import` — batch-import the user's PAST workouts as completed history (onboarding).
+
+## Importing a user's past workouts (onboarding)
+
+A new user usually arrives with history elsewhere — another app (Strong, Hevy, FitBod), an Apple
+Health export, a spreadsheet, a Claude project, or pasted notes. **Every user's source format is
+different; that's your job to translate.** Read their data, map it to the schema below, and POST the
+batch. Don't ask them to reformat — you do it.
+
+`POST /api/import` (Bearer-authed, same device pairing as above):
+
+```json
+{
+  "replace": false,
+  "workouts": [
+    {
+      "date": "2026-02-02",
+      "title": "Push day",
+      "exercises": [
+        { "name": "Bench press", "sets": [ { "weight": 135, "reps": 8 }, { "weight": 135, "reps": 6 } ] },
+        { "name": "Pull-up", "sets": [ { "reps": 8 }, { "reps": 6 } ] }
+      ]
+    }
+  ]
+}
+```
+
+Rules — same shape as the workout JSON, with two differences:
+- Each workout needs a **`date`** (`YYYY-MM-DD`, the day it happened) — these become completed history.
+- Send them all in one **`workouts`** array (up to **500** per call; split larger histories).
+- Weights in **pounds**; bodyweight moves omit `weight`. Only `weight` + `reps` per set.
+- **Resolve names first:** map each exercise to a catalog name; use `GET /api/exercises?q=` to find
+  the right one. Unknown names come back `422 unresolved_exercises { unresolved[] }` (with
+  suggestions) and **nothing is imported** — fix them and resend.
+- **Idempotent:** re-importing the same `(date, title)` is skipped (so re-runs are safe); pass
+  `"replace": true` to overwrite a day you've already imported.
+- Response: `201 { imported, skipped, sets, url:"/history" }`. Malformed body → `400 invalid_import
+  { problems[] }`.
+
+Tip: confirm a short summary with the user (how many workouts, the date range) before uploading.

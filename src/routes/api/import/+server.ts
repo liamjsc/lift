@@ -1,0 +1,42 @@
+import { json, error } from '@sveltejs/kit';
+import type { RequestHandler } from './$types';
+import { importHistory, validateImportSpec, UnresolvedExercisesError } from '$lib/server/workout';
+
+/**
+ * POST /api/import — batch-ingest a user's PAST workouts as completed history. For onboarding: a
+ * user's fitness agent transforms their old logs (from anywhere — a Claude project, a Strong/Hevy
+ * export, a spreadsheet) into our schema and uploads them in one call. Session/bearer-authed,
+ * scoped to the authed user. Idempotent per (date, title); pass `replace:true` to overwrite.
+ *
+ * Body: { replace?: boolean, workouts: [ { date:"YYYY-MM-DD", title?, exercises:[ { name,
+ *         sets:[ {weight?,reps?} ] } ] } ] }
+ */
+export const POST: RequestHandler = async ({ request, locals }) => {
+	if (!locals.user) throw error(401, 'not authenticated');
+	let body: unknown;
+	try {
+		body = await request.json();
+	} catch {
+		throw error(400, 'invalid JSON body');
+	}
+	const validated = validateImportSpec(body);
+	if ('problems' in validated) {
+		return json(
+			{ error: 'invalid_import', problems: validated.problems, schema: '/llms.txt' },
+			{ status: 400 }
+		);
+	}
+	try {
+		const res = await importHistory(locals.user.id, validated.spec);
+		return json(
+			{ imported: res.imported, skipped: res.skipped, sets: res.sets, url: '/history' },
+			{ status: 201 }
+		);
+	} catch (e) {
+		if (e instanceof UnresolvedExercisesError) {
+			return json({ error: 'unresolved_exercises', unresolved: e.unresolved }, { status: 422 });
+		}
+		console.error('[api/import] POST', e);
+		throw error(500, e instanceof Error ? e.message : 'failed');
+	}
+};

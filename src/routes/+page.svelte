@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/stores';
 	import AppHeader from '$lib/components/AppHeader.svelte';
 	import MuscleRing from '$lib/components/MuscleRing.svelte';
 	import Sparkbars from '$lib/components/Sparkbars.svelte';
@@ -10,6 +11,29 @@
 	const hue = (group: string) => `var(--muscle-${group.toLowerCase()})`;
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
+
+	// Onboarding: the copy-paste prompt a new user hands their fitness agent to import old workouts.
+	let origin = $derived($page.url.origin);
+	let importPrompt = $derived(
+		`Import my past workouts into lift, my strength-training app at ${origin}.
+
+1. Read ${origin}/llms.txt — it explains how to pair (one-time device login) and the exact import format.
+2. Collect my workout history from wherever it lives: this conversation/project, a Strong or Hevy CSV export, Apple Health, a spreadsheet, or notes I paste.
+3. Convert each past workout to lift's import schema (weights in pounds; bodyweight moves omit "weight"):
+   {"workouts":[{"date":"YYYY-MM-DD","title":"optional","exercises":[{"name":"Bench press","sets":[{"weight":135,"reps":8},{"weight":135,"reps":8}]}]}]}
+4. Resolve every exercise name against the catalog (GET ${origin}/api/exercises?q=...); fix any that don't match before sending.
+5. POST the batch to ${origin}/api/import (up to 500 workouts per call). Show me a summary before uploading.`
+	);
+	let copied = $state(false);
+	async function copyPrompt() {
+		try {
+			await navigator.clipboard.writeText(importPrompt);
+			copied = true;
+			setTimeout(() => (copied = false), 2000);
+		} catch {
+			copied = false;
+		}
+	}
 
 	function weekLabel(monday: string): string {
 		const [y, m, dd] = monday.split('-').map(Number);
@@ -27,6 +51,28 @@
 <AppHeader active="home" />
 
 <main>
+	{#if !data.hasHistory}
+		<section class="card onboard">
+			<div class="eyebrow">Get started</div>
+			<h2 class="ob-title">Bring your history with you</h2>
+			<p class="ob-body">
+				Already track your lifts somewhere? Have your fitness agent — or any Claude session —
+				import them. Paste this:
+			</p>
+			<pre class="prompt">{importPrompt}</pre>
+			<div class="ob-actions">
+				<button class="btn btn--primary" onclick={copyPrompt}>
+					{copied ? 'Copied ✓' : 'Copy prompt'}
+				</button>
+				<a class="ob-link" href="{origin}/llms.txt" target="_blank" rel="noopener">API guide →</a>
+			</div>
+			<p class="ob-note muted">
+				Works from wherever your logs live — a Strong/Hevy export, a spreadsheet, Apple Health, or
+				notes you paste. Your agent handles the login and reformatting; you just review and confirm.
+			</p>
+		</section>
+	{/if}
+
 	<section class="week card">
 		<div class="weekhead">
 			<div>
@@ -71,6 +117,55 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--sp-4);
+	}
+	.onboard {
+		border: 1px solid color-mix(in srgb, var(--molten) 40%, var(--steel));
+	}
+	.ob-title {
+		margin: 0.15rem 0 0.4rem;
+		font-family: var(--font-display);
+		font-weight: 600;
+		font-size: var(--text-xl);
+		color: var(--chalk);
+	}
+	.ob-body {
+		margin: 0 0 var(--sp-3);
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
+	}
+	.prompt {
+		margin: 0;
+		padding: var(--sp-3);
+		background: var(--surface-2);
+		border: var(--border);
+		border-radius: var(--r-sm);
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		line-height: 1.5;
+		color: var(--chalk);
+		white-space: pre-wrap;
+		word-break: break-word;
+		max-height: 14rem;
+		overflow-y: auto;
+	}
+	.ob-actions {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+		margin-top: var(--sp-3);
+	}
+	.ob-link {
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--molten);
+		text-decoration: none;
+	}
+	.ob-note {
+		margin: var(--sp-3) 0 0;
+		font-size: var(--text-xs);
 	}
 	.weekhead {
 		display: flex;

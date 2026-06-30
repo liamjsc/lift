@@ -29,7 +29,10 @@
 		<span class="count num">{data.sessions.length} sessions</span>
 	</div>
 	{#if data.sessions.length === 0}
-		<p class="empty">No completed workouts yet — finish one and it lands here.</p>
+		<p class="empty">
+			No completed workouts yet — finish one and it lands here, or import your past workouts from
+			the <a href="/">home screen</a>.
+		</p>
 	{:else}
 		<ul class="list">
 			{#each data.sessions as s (s.id)}
