@@ -72,6 +72,15 @@ extra fields to sets; they cause a 400.
 - `DELETE /api/workouts` — clear the upcoming workout.
 - `GET /api/exercises?q=` — search the exercise catalog.
 
-## Reference client
-`scripts/lift-agent.mjs` in the lift repo: `link`, `push <file|->`, `get`, `clear`. Run it with
-`help` for the authoritative usage.
+## Reference client (optional — you can also just call the HTTP API above)
+A standalone CLI is hosted at `/lift-agent.mjs` (no repo needed, no dependencies, Node 18+):
+
+```sh
+curl -s https://lift-cyan.vercel.app/lift-agent.mjs -o lift-agent.mjs
+node lift-agent.mjs help     # authoritative usage + the workout JSON schema
+node lift-agent.mjs link     # one-time pairing (opens the browser; user clicks Approve)
+node lift-agent.mjs push -   # pipe the workout JSON on stdin  (or: push <file.json>)
+```
+
+It implements the device pairing and Bearer auth for you and caches the token at
+`~/.config/lift/credentials`. (Same file as `scripts/lift-agent.mjs` if you have the repo.)

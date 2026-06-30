@@ -21,3 +21,6 @@ Thumbs.db
 # Vite
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# generated at build from scripts/lift-agent.mjs
+static/lift-agent.mjs
