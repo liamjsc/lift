@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt, max, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from './db';
 import { exercise, sessionExercise, setEntry, user, workoutSession } from './db/schema';
@@ -43,9 +43,13 @@ export type ExerciseCard = {
 	previousDate: string | null;
 };
 
+export type SessionStatus = 'planned' | 'active' | 'completed';
+
 export type WorkoutData = {
 	sessionId: string | null;
-	date: string;
+	status: SessionStatus | null; // null = no current session (empty state)
+	title: string | null;
+	date: string; // today (the screen's calendar context)
 	exercises: ExerciseCard[];
 };
 
@@ -74,39 +78,95 @@ export async function getActiveUserId(): Promise<string> {
 	return cachedUserId;
 }
 
-/** Find today's session id without creating one (null if none yet). */
-async function findTodaySessionId(userId: string): Promise<string | null> {
+type CurrentSession = {
+	id: string;
+	status: SessionStatus;
+	title: string | null;
+	date: string;
+};
+
+/**
+ * The session the screen operates on, without creating one:
+ *   1. an `active` session dated today (something in progress), else
+ *   2. the most recent `planned` session (the "upcoming" workout), else
+ *   3. null (empty state).
+ * Active-today is preferred so that once you Start, the in-progress session leads.
+ */
+async function getCurrentSession(userId: string): Promise<CurrentSession | null> {
 	const d = requireDb();
-	const rows = await d
-		.select({ id: workoutSession.id })
+	const cols = {
+		id: workoutSession.id,
+		status: sql<SessionStatus>`${workoutSession.status}`,
+		title: workoutSession.title,
+		date: workoutSession.date
+	};
+	const active = await d
+		.select(cols)
 		.from(workoutSession)
-		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.date, todayString())))
+		.where(
+			and(
+				eq(workoutSession.userId, userId),
+				eq(workoutSession.status, 'active'),
+				eq(workoutSession.date, todayString())
+			)
+		)
 		.limit(1);
-	return rows.length ? rows[0].id : null;
+	if (active.length) return active[0];
+	const planned = await d
+		.select(cols)
+		.from(workoutSession)
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')))
+		.orderBy(desc(workoutSession.createdAt))
+		.limit(1);
+	return planned.length ? planned[0] : null;
 }
 
-/** Get today's session id, creating the row if it doesn't exist yet. */
-export async function getOrCreateTodaySession(userId: string): Promise<string> {
-	const existing = await findTodaySessionId(userId);
-	if (existing) return existing;
+/**
+ * The session to mutate — the current one (planned or active-today) if any, else a freshly
+ * created `active` today session. Adding to a `planned` session keeps it planned (you're
+ * editing the queued workout); it only flips to `active` when a set is completed / Start is hit.
+ */
+export async function getOrCreateCurrentSession(userId: string): Promise<string> {
+	const current = await getCurrentSession(userId);
+	if (current) return current.id;
 	const d = requireDb();
 	const inserted = await d
 		.insert(workoutSession)
-		.values({ userId, date: todayString(), startedAt: new Date() })
+		.values({ userId, date: todayString(), status: 'active', source: 'manual', startedAt: new Date() })
 		.returning({ id: workoutSession.id });
 	return inserted[0].id;
 }
 
+/** Start the upcoming (planned) workout: flip it to active, date today, stamp startedAt. */
+export async function startWorkout(userId: string): Promise<void> {
+	const d = requireDb();
+	await d
+		.update(workoutSession)
+		.set({ status: 'active', date: todayString(), startedAt: new Date() })
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')));
+}
+
+/** Finish the in-progress (active) workout: flip to completed, stamp endedAt. */
+export async function finishWorkout(userId: string): Promise<void> {
+	const d = requireDb();
+	await d
+		.update(workoutSession)
+		.set({ status: 'completed', endedAt: new Date() })
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'active')));
+}
+
 /**
- * Sets from the most recent prior session that contained `exerciseId` (date < today).
- * Returned in set order. Empty if the exercise has never been logged before.
+ * Sets from the most recent COMPLETED session that contained `exerciseId`.
+ * Returned in set order. Empty if the exercise has never been logged before. Keying on
+ * `completed` (not date) means an in-progress or planned session never counts as its own
+ * "previous", and avoids date paradoxes for planned/future-dated workouts.
  */
 async function getPreviousSets(
 	userId: string,
 	exerciseId: string
 ): Promise<{ date: string | null; sets: PrevSet[] }> {
 	const d = requireDb();
-	// Most recent prior session_exercise for this exercise+user.
+	// Most recent completed session_exercise for this exercise+user.
 	const prior = await d
 		.select({ seId: sessionExercise.id, date: workoutSession.date })
 		.from(sessionExercise)
@@ -115,7 +175,7 @@ async function getPreviousSets(
 			and(
 				eq(workoutSession.userId, userId),
 				eq(sessionExercise.exerciseId, exerciseId),
-				lt(workoutSession.date, todayString())
+				eq(workoutSession.status, 'completed')
 			)
 		)
 		.orderBy(desc(workoutSession.date))
@@ -133,8 +193,9 @@ async function getPreviousSets(
 export async function getWorkoutData(userId: string): Promise<WorkoutData> {
 	const d = requireDb();
 	const date = todayString();
-	const sessionId = await findTodaySessionId(userId);
-	if (!sessionId) return { sessionId: null, date, exercises: [] };
+	const current = await getCurrentSession(userId);
+	if (!current) return { sessionId: null, status: null, title: null, date, exercises: [] };
+	const sessionId = current.id;
 
 	const ses = await d
 		.select({
@@ -170,7 +231,7 @@ export async function getWorkoutData(userId: string): Promise<WorkoutData> {
 			previousDate: prev.date
 		});
 	}
-	return { sessionId, date, exercises };
+	return { sessionId, status: current.status, title: current.title, date, exercises };
 }
 
 /** Build a single ExerciseCard payload for an existing session_exercise. */
@@ -209,7 +270,10 @@ async function buildCard(userId: string, seId: string): Promise<ExerciseCard> {
 	};
 }
 
-/** Verify a session_exercise belongs to the user's *today* session; returns it or throws. */
+// A session is editable while it's the user's and not yet completed (planned or active).
+const EDITABLE = ['planned', 'active'] as const;
+
+/** Verify a session_exercise belongs to an editable session of the user; returns sessionId. */
 async function assertOwnedSessionExercise(userId: string, seId: string): Promise<string> {
 	const d = requireDb();
 	const rows = await d
@@ -220,19 +284,26 @@ async function assertOwnedSessionExercise(userId: string, seId: string): Promise
 			and(
 				eq(sessionExercise.id, seId),
 				eq(workoutSession.userId, userId),
-				eq(workoutSession.date, todayString())
+				inArray(workoutSession.status, EDITABLE)
 			)
 		)
 		.limit(1);
-	if (!rows.length) throw new Error('session_exercise not found for today');
+	if (!rows.length) throw new Error('session_exercise not found or not editable');
 	return rows[0].sessionId;
 }
 
-/** Verify a set belongs to the user's today session; returns its session_exercise id. */
-async function assertOwnedSet(userId: string, setId: string): Promise<string> {
+/** Verify a set belongs to an editable session; returns { seId, sessionId, status }. */
+async function assertOwnedSet(
+	userId: string,
+	setId: string
+): Promise<{ seId: string; sessionId: string; status: SessionStatus }> {
 	const d = requireDb();
 	const rows = await d
-		.select({ seId: setEntry.sessionExerciseId })
+		.select({
+			seId: setEntry.sessionExerciseId,
+			sessionId: sessionExercise.sessionId,
+			status: sql<SessionStatus>`${workoutSession.status}`
+		})
 		.from(setEntry)
 		.innerJoin(sessionExercise, eq(sessionExercise.id, setEntry.sessionExerciseId))
 		.innerJoin(workoutSession, eq(workoutSession.id, sessionExercise.sessionId))
@@ -240,12 +311,12 @@ async function assertOwnedSet(userId: string, setId: string): Promise<string> {
 			and(
 				eq(setEntry.id, setId),
 				eq(workoutSession.userId, userId),
-				eq(workoutSession.date, todayString())
+				inArray(workoutSession.status, EDITABLE)
 			)
 		)
 		.limit(1);
-	if (!rows.length) throw new Error('set not found for today');
-	return rows[0].seId;
+	if (!rows.length) throw new Error('set not found or not editable');
+	return rows[0];
 }
 
 /**
@@ -254,7 +325,7 @@ async function assertOwnedSet(userId: string, setId: string): Promise<string> {
  */
 export async function addExercise(userId: string, exerciseId: string): Promise<ExerciseCard> {
 	const d = requireDb();
-	const sessionId = await getOrCreateTodaySession(userId);
+	const sessionId = await getOrCreateCurrentSession(userId);
 	const nextOrder = await d
 		.select({ m: max(sessionExercise.orderIndex) })
 		.from(sessionExercise)
@@ -334,7 +405,7 @@ export async function updateSet(
 	setId: string,
 	patch: { weight?: string | null; reps?: number | null; completed?: boolean }
 ): Promise<SetRow> {
-	await assertOwnedSet(userId, setId);
+	const owned = await assertOwnedSet(userId, setId);
 	const d = requireDb();
 	const values: Record<string, unknown> = {};
 	if ('weight' in patch) values.weight = patch.weight;
@@ -351,6 +422,13 @@ export async function updateSet(
 			reps: setEntry.reps,
 			completedAt: sql<string | null>`${setEntry.completedAt}`
 		});
+	// Completing a set on a still-planned (upcoming) session implicitly starts it.
+	if (patch.completed && owned.status === 'planned') {
+		await d
+			.update(workoutSession)
+			.set({ status: 'active', date: todayString(), startedAt: new Date() })
+			.where(eq(workoutSession.id, owned.sessionId));
+	}
 	return { ...updated[0], completedAt: updated[0].completedAt ?? null };
 }
 

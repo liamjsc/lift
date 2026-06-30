@@ -4,10 +4,12 @@ import {
 	addExercise,
 	addSet,
 	deleteSet,
+	finishWorkout,
 	getActiveUserId,
 	removeExercise,
 	reorderExercises,
 	searchExercises,
+	startWorkout,
 	updateSet
 } from '$lib/server/workout';
 
@@ -63,6 +65,14 @@ export const POST: RequestHandler = async ({ request }) => {
 			}
 			case 'deleteSet': {
 				await deleteSet(userId, String(body.setId));
+				return json({ ok: true });
+			}
+			case 'startWorkout': {
+				await startWorkout(userId);
+				return json({ ok: true });
+			}
+			case 'finishWorkout': {
+				await finishWorkout(userId);
 				return json({ ok: true });
 			}
 			default:

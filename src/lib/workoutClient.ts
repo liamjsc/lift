@@ -57,6 +57,8 @@ export const api = {
 		patch: { weight?: string | null; reps?: number | null; completed?: boolean }
 	) => post<{ set: SetRow }>({ action: 'updateSet', setId, ...patch }).then((r) => r.set),
 	deleteSet: (setId: string) => post<{ ok: true }>({ action: 'deleteSet', setId }),
+	startWorkout: () => post<{ ok: true }>({ action: 'startWorkout' }),
+	finishWorkout: () => post<{ ok: true }>({ action: 'finishWorkout' }),
 	search: async (q: string): Promise<ExerciseSearchResult[]> => {
 		const res = await fetch(`/workout/api?q=${encodeURIComponent(q)}`);
 		if (!res.ok) throw new Error('search failed');

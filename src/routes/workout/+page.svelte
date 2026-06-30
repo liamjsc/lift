@@ -4,11 +4,15 @@
 	import RestTimer from '$lib/components/RestTimer.svelte';
 	import AddExerciseSheet from '$lib/components/AddExerciseSheet.svelte';
 
+	type Status = 'planned' | 'active' | 'completed' | null;
+
 	let { data } = $props();
 
 	// Local, mutable copy of the server payload — the screen edits this optimistically and
 	// reconciles ids/values from the API responses.
 	let exercises = $state<Card[]>(structuredClone(data.workout.exercises));
+	let status = $state<Status>(data.workout.status);
+	let title = $state<string | null>(data.workout.title);
 	let dateLabel = $derived(formatDate(data.workout.date));
 
 	let sheetOpen = $state(false);
@@ -63,7 +67,32 @@
 			.updateSet(set.id, { completed: nowDone })
 			.then((srv) => (set.completedAt = srv.completedAt))
 			.catch(fail);
-		if (nowDone) startRest();
+		// Completing a set on the upcoming (planned) workout implicitly starts it (server mirrors this).
+		if (nowDone) {
+			if (status === 'planned') status = 'active';
+			startRest();
+		}
+	}
+
+	function startWorkout() {
+		status = 'active';
+		api.startWorkout().catch(fail);
+	}
+
+	function finishWorkout() {
+		const done = exercises.length;
+		api
+			.finishWorkout()
+			.then(() => {
+				flash = `Workout complete — ${done} exercise${done === 1 ? '' : 's'} logged 💪`;
+				setTimeout(() => (flash = null), 4000);
+			})
+			.catch(fail);
+		// Session is now completed; the screen resets to the empty/next state.
+		status = null;
+		title = null;
+		exercises = [];
+		restActive = false;
 	}
 
 	function deleteSet(card: Card, setId: string) {
@@ -100,10 +129,18 @@
 		try {
 			const card = await api.addExercise(exerciseId);
 			exercises.push(card);
+			if (status === null) status = 'active'; // first manual add starts a session
 		} catch (e) {
 			fail(e);
 		}
 	}
+
+	let eyebrow = $derived(status === 'planned' ? 'Upcoming workout' : "Today's workout");
+	let heading = $derived(
+		status === 'planned' ? (title ?? 'Planned workout') : (title ?? dateLabel)
+	);
+	// Bottom thumb-zone shows the rest timer while counting, else the primary lifecycle action.
+	let showActionBar = $derived(!restActive && (status === 'planned' || status === 'active'));
 </script>
 
 <svelte:head>
@@ -112,15 +149,19 @@
 
 <header class="top">
 	<div>
-		<span class="eyebrow">Today's workout</span>
-		<h1>{dateLabel}</h1>
+		<span class="eyebrow">{eyebrow}</span>
+		<h1>{heading}</h1>
+		{#if status === 'planned'}
+			<span class="badge">Ready to start · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}</span>
+		{/if}
 	</div>
 </header>
 
-<main class:resting={restActive}>
+<main class:resting={restActive} class:hasbar={showActionBar}>
 	{#if exercises.length === 0}
 		<div class="empty">
-			<p>No exercises yet.</p>
+			<p>No workout queued.</p>
+			<p class="sub">Add an exercise to start, or ask your agent to plan one.</p>
 			<button class="primary" onclick={() => (sheetOpen = true)}>+ Add your first exercise</button>
 		</div>
 	{:else}
@@ -143,6 +184,16 @@
 		<button class="addex" onclick={() => (sheetOpen = true)}>+ Add Exercise</button>
 	{/if}
 </main>
+
+{#if showActionBar}
+	<div class="actionbar">
+		{#if status === 'planned'}
+			<button class="start" onclick={startWorkout}>Start workout</button>
+		{:else}
+			<button class="finish" onclick={finishWorkout}>Finish workout</button>
+		{/if}
+	</div>
+{/if}
 
 {#if flash}
 	<div class="flash" role="alert">{flash}</div>
@@ -177,13 +228,24 @@
 		font-size: 1.5rem;
 		color: #0f172a;
 	}
+	.badge {
+		display: inline-block;
+		margin-top: 0.4rem;
+		padding: 0.2rem 0.6rem;
+		border-radius: 999px;
+		background: #ede9fe;
+		color: #6d28d9;
+		font-size: 0.72rem;
+		font-weight: 700;
+	}
 	main {
 		max-width: 32rem;
 		margin: 0 auto;
 		padding: 0.75rem 0.75rem calc(1.5rem + env(safe-area-inset-bottom));
 	}
-	main.resting {
-		padding-bottom: 6.5rem; /* clear the fixed rest-timer bar */
+	main.resting,
+	main.hasbar {
+		padding-bottom: 6.5rem; /* clear the fixed rest-timer / action bar */
 	}
 	.cards {
 		display: flex;
@@ -210,6 +272,50 @@
 		text-align: center;
 		padding: 3rem 1rem;
 		color: #64748b;
+	}
+	.empty .sub {
+		font-size: 0.9rem;
+		color: #94a3b8;
+		margin-top: -0.25rem;
+	}
+	.actionbar {
+		position: fixed;
+		left: 0;
+		right: 0;
+		bottom: 0;
+		z-index: 40;
+		padding: 0.6rem max(0.75rem, env(safe-area-inset-left))
+			calc(0.6rem + env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-right));
+		background: #ffffffee;
+		backdrop-filter: blur(8px);
+		border-top: 1px solid #e2e8f0;
+	}
+	.actionbar button {
+		width: 100%;
+		max-width: 32rem;
+		margin: 0 auto;
+		display: block;
+		min-height: 56px;
+		border-radius: 12px;
+		font-size: 1.05rem;
+		font-weight: 800;
+		cursor: pointer;
+	}
+	.start {
+		border: none;
+		background: #16a34a;
+		color: #fff;
+	}
+	.start:active {
+		background: #15803d;
+	}
+	.finish {
+		border: 1.5px solid #cbd5e1;
+		background: #fff;
+		color: #0f172a;
+	}
+	.finish:active {
+		background: #f1f5f9;
 	}
 	.primary {
 		margin-top: 1rem;

@@ -43,6 +43,14 @@ export const loadType = pgEnum('load_type', [
 export const setType = pgEnum('set_type', ['warmup', 'working', 'drop', 'failure']);
 
 /**
+ * Session lifecycle (Phase 4c). `planned` = queued (e.g. set by an agent) and not yet started;
+ * `active` = in progress today; `completed` = finished/historical. Imported history backfills
+ * to `completed`. The screen shows a `planned` session as "Upcoming → Start", an `active`
+ * session in-progress with "Finish".
+ */
+export const sessionStatus = pgEnum('session_status', ['planned', 'active', 'completed']);
+
+/**
  * Minimal user table, created now so workout tables can FK to a stable internal id.
  * Phase 4 wires Better Auth, which adopts/extends this table (it owns auth `session`,
  * `account`, `verification`). Columns are kept Better-Auth-compatible.
@@ -105,11 +113,19 @@ export const workoutSession = pgTable(
 		date: date('date').notNull(),
 		title: text('title'),
 		notes: text('notes'),
+		// Lifecycle: app-created today sessions default 'active'; agents create 'planned';
+		// finishing → 'completed'. Imported history is backfilled to 'completed' in 0001.
+		status: sessionStatus('status').notNull().default('active'),
+		// Provenance: 'manual' (app) | 'agent' (API) | 'template' | 'import'. Default 'manual'.
+		source: text('source').notNull().default('manual'),
 		startedAt: timestamp('started_at', { withTimezone: true }),
 		endedAt: timestamp('ended_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
-	(t) => [index('workout_session_user_date_idx').on(t.userId, t.date)]
+	(t) => [
+		index('workout_session_user_date_idx').on(t.userId, t.date),
+		index('workout_session_user_status_idx').on(t.userId, t.status)
+	]
 );
 
 /** Groups the sets of one exercise within a session; carries order + superset stub. */
