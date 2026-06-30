@@ -30,7 +30,9 @@
 			/>
 		</svg>
 		<div class="center">
-			<span class="sets num">{sets}</span><span class="target num">/{target}</span>
+			<span class="frac">
+				<span class="sets num">{sets}</span><span class="target num">/{target}</span>
+			</span>
 		</div>
 	</div>
 	<span class="rlabel" class:done>{group}{#if done}&nbsp;✓{/if}</span>
@@ -53,27 +55,30 @@
 		height: 84px;
 		transition: stroke-dasharray 0.45s var(--ease);
 	}
-	/* Fix: align-items center (was baseline) so the number sits dead-center in the dial. */
+	/* Center the whole "sets/target" group as one unit via grid place-items, then baseline-align
+	   the big number + denominator inside it. (Centering the flex container directly and nudging
+	   the denominator with margins left it drooping to the bottom of the dial.) */
 	.center {
 		position: absolute;
 		inset: 0;
+		display: grid;
+		place-items: center;
+	}
+	.frac {
 		display: flex;
-		align-items: center;
-		justify-content: center;
+		align-items: baseline;
 		gap: 1px;
+		line-height: 1;
 	}
 	.sets {
 		font-weight: 800;
-		font-size: 1.6rem;
-		line-height: 1;
+		font-size: 1.55rem;
 		color: var(--chalk);
 	}
 	.target {
 		font-weight: 600;
 		font-size: 0.8rem;
 		color: var(--chalk-dim);
-		align-self: flex-end;
-		margin-bottom: 0.28rem;
 	}
 	.rlabel {
 		font-family: var(--font-display);
