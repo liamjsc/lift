@@ -56,11 +56,15 @@ async function link() {
 	}
 	const d = await codeRes.json();
 	const url = d.verification_uri_complete ?? d.verification_uri;
-	console.log('\n  Pair this device with lift:');
-	console.log(`    1. A browser will open: ${url}`);
-	console.log(`    2. Confirm the code:    ${d.user_code}`);
-	console.log('    3. Click Approve.\n  Waiting…');
-	openBrowser(url);
+	// The code is embedded in this link, so the user just opens it and clicks Approve —
+	// no code to type or compare. (user_code shown only as a reference.)
+	console.log('\n  ── Pair lift ───────────────────────────────────────────');
+	console.log('  Open this link and click Approve (you may need to sign in):');
+	console.log(`\n    ${url}\n`);
+	console.log(`  (pairing code: ${d.user_code} — already filled in for you)`);
+	console.log('  ────────────────────────────────────────────────────────');
+	console.log('  Waiting for approval…');
+	openBrowser(url); // best-effort; if the agent runs elsewhere, the user opens the link above
 
 	let interval = (d.interval ?? 5) * 1000;
 	const deadline = Date.now() + (d.expires_in ?? 900) * 1000;

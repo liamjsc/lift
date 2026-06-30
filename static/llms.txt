@@ -16,8 +16,10 @@ redirect, so:
 
 1. `POST /api/auth/device/code` with `{ "client_id": "lift-cli" }` → returns `device_code`,
    `user_code`, `verification_uri_complete`, `interval`, `expires_in`.
-2. Show the user `verification_uri_complete` (open it in their browser) and the `user_code`.
-   They sign in and click **Approve**.
+2. Give the user the `verification_uri_complete` **link** to open in their browser (the code is
+   embedded in it — they don't type anything). They sign in if needed and click **Approve**. Relay
+   the link to the user even if you also try to open it locally — you may be running on a different
+   machine than their browser.
 3. Poll `POST /api/auth/device/token` with
    `{ "grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": "...", "client_id": "lift-cli" }`
    every `interval` seconds. While pending it returns `{ "error": "authorization_pending" }`;

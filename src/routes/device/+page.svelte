@@ -70,21 +70,23 @@
 		</div>
 	{:else}
 		<p class="lead">
-			A device wants to create workouts on your account (<strong>{data.who}</strong>). Confirm the
-			code matches what it’s showing.
+			A device wants to connect to <strong>{data.who}</strong> and create workouts for you.
 		</p>
 
 		<label class="codewrap">
-			<span>Code</span>
+			<span>{data.userCode ? 'Pairing code' : 'Enter the code your device shows'}</span>
 			<input
 				class="code"
 				bind:value={code}
 				placeholder="XXXXXXXX"
+				readonly={!!data.userCode && phase !== 'error'}
 				autocapitalize="characters"
 				autocomplete="off"
 				spellcheck="false"
 			/>
 		</label>
+
+		<p class="hint">Only approve if you just started this yourself (from your agent or CLI).</p>
 
 		{#if phase === 'error'}<p class="err">{msg}</p>{/if}
 
@@ -177,6 +179,14 @@
 		background: transparent;
 		border: 1px solid #475569;
 		color: #cbd5e1;
+	}
+	.hint {
+		color: #64748b;
+		font-size: 0.82rem;
+		margin: 0;
+	}
+	.code[readonly] {
+		cursor: default;
 	}
 	.err {
 		color: #fca5a5;
