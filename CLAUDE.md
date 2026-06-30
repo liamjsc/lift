@@ -1,0 +1,36 @@
+# CLAUDE.md — lift
+
+Mobile-first PWA for tracking strength workouts. SvelteKit (TS/runes) + Drizzle/Neon Postgres +
+Better Auth (Discord) on Vercel. Single live Neon DB (no dev/prod split) — **changes hit real
+data; confirm before destructive DB ops.** `npm run check` + `npm run build` before pushing;
+Vercel auto-deploys `master`.
+
+## Queue the user's "upcoming" workout (agent workflow)
+
+A Claude session can set the user's next workout, which appears in the app as
+**"Upcoming → Start"**. Use the self-documenting CLI:
+
+```sh
+node scripts/lift-agent.mjs help          # full usage + the workout JSON schema
+node scripts/lift-agent.mjs link          # one-time pairing (opens browser → user clicks Approve)
+node scripts/lift-agent.mjs push <file>   # set the upcoming workout (or: push -  to read stdin)
+```
+
+Workout JSON: `{ title?, date?, replace?, exercises: [ { name, sets: [ {weight?, reps?} ] } ] }`.
+Exercise names resolve via the catalog + aliases (unknown → 422 with suggestions;
+`GET /api/exercises?q=` to search). Weights in lb; sets are created uncompleted (the prefill).
+Run `node scripts/lift-agent.mjs help` for the authoritative format + an example.
+
+## Architecture
+
+- Schema: `src/lib/server/db/schema.ts` (Drizzle). Migrations in `drizzle/`, applied with
+  `npm run db:migrate`. `set_volume` is a view; `workout_session.status` =
+  `planned|active|completed`.
+- Workout data/mutations: `src/lib/server/workout.ts` (scoped to the authed `user.id`).
+  History reads: `src/lib/server/history.ts`.
+- Auth: `src/lib/server/auth.ts` (Better Auth: Discord + `bearer` + `deviceAuthorization`).
+  Session resolved into `locals` in `hooks.server.ts`; `/api/auth/*` owned by Better Auth.
+- Agent API: `src/routes/api/workouts/+server.ts` + `src/routes/api/exercises/+server.ts`.
+- Reference CLI: `scripts/lift-agent.mjs`.
+
+See the vault for product context: `projects/workout-tracker/` (brief, plan, agent-integration spec).

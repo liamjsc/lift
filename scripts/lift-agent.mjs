@@ -154,13 +154,56 @@ async function clear() {
 	console.log(`Cleared ${(await res.json()).cleared} upcoming workout(s).`);
 }
 
-const [cmd, arg] = process.argv.slice(2);
-const cmds = { link, push: () => push(arg), get, clear };
-if (!cmds[cmd]) {
-	console.error('Usage: node scripts/lift-agent.mjs <link|push <file>|get|clear>');
-	process.exit(1);
+const HELP = `lift agent CLI — queue the user's "upcoming" workout in the lift app.
+
+USAGE
+  node ${process.argv[1] || 'scripts/lift-agent.mjs'} <command>
+
+COMMANDS
+  link            Pair this machine with lift (one-time). Opens the browser; the
+                  user clicks Approve. Caches a token at ~/.config/lift/credentials.
+  push <file|->   Set the upcoming workout from a JSON file ('-' reads stdin).
+  get             Print the current upcoming workout (JSON).
+  clear           Clear the upcoming workout.
+  help            Show this.
+
+WORKOUT JSON (push)
+  {
+    "title": "Push day",        // optional
+    "date": "2026-07-01",       // optional, YYYY-MM-DD; defaults to today
+    "replace": true,            // optional; overwrite an existing upcoming workout
+    "exercises": [
+      { "name": "Bench press",  // resolved via the catalog + aliases (case-insensitive)
+        "sets": [ { "weight": 135, "reps": 8 }, { "weight": 135, "reps": 8 } ] },
+      { "name": "Pull-up",      // bodyweight: omit weight (or null)
+        "sets": [ { "reps": 8 }, { "reps": 6 } ] }
+    ]
+  }
+
+NOTES
+  - Weights are in pounds. Sets are created UNCOMPLETED — they become the prefill;
+    the user taps each ✓ in the app to confirm during the workout.
+  - Unknown exercise names return HTTP 422 with suggestions. Run a search first:
+      curl -s "$LIFT_URL/api/exercises?q=incline%20press" -H "authorization: Bearer <token>"
+    (or just pick a near name — the error lists suggestions to retry with).
+  - Without "replace": true, posting when an upcoming workout already exists → 409.
+  - Base URL: $LIFT_URL (default https://lift-cyan.vercel.app).
+
+EXAMPLE
+  echo '{"title":"Push","replace":true,"exercises":[{"name":"Bench press","sets":[{"weight":135,"reps":8}]}]}' \\
+    | node ${process.argv[1] || 'scripts/lift-agent.mjs'} push -`;
+
+function help() {
+	console.log(HELP);
 }
-cmds[cmd]().catch((e) => {
+
+const [cmd, arg] = process.argv.slice(2);
+const cmds = { link, push: () => push(arg), get, clear, help, '--help': help, '-h': help };
+if (!cmd || !cmds[cmd]) {
+	console.log(HELP);
+	process.exit(cmd ? 1 : 0);
+}
+Promise.resolve(cmds[cmd]()).catch((e) => {
 	console.error(e);
 	process.exit(1);
 });
