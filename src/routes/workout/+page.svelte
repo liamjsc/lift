@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { api, type ExerciseCard as Card, type SetRow } from '$lib/workoutClient';
+	import { planFillDown } from '$lib/fillDown';
 	import AppHeader from '$lib/components/AppHeader.svelte';
 	import ExerciseCardView from '$lib/components/ExerciseCard.svelte';
 	import RestTimer from '$lib/components/RestTimer.svelte';
@@ -47,20 +48,26 @@
 		restKey += 1;
 	}
 
-	function findSet(setId: string): SetRow | undefined {
-		for (const c of exercises) {
-			const s = c.sets.find((x) => x.id === setId);
-			if (s) return s;
-		}
-		return undefined;
+	function applyPatch(set: SetRow, patch: { weight?: string | null; reps?: number | null }) {
+		if ('weight' in patch) set.weight = patch.weight ?? null;
+		if ('reps' in patch) set.reps = patch.reps ?? null;
 	}
 
 	function commitSet(setId: string, patch: { weight?: string | null; reps?: number | null }) {
-		const s = findSet(setId);
-		if (!s) return;
-		if ('weight' in patch) s.weight = patch.weight ?? null;
-		if ('reps' in patch) s.reps = patch.reps ?? null;
+		const card = exercises.find((c) => c.sets.some((x) => x.id === setId));
+		if (!card) return;
+		const idx = card.sets.findIndex((x) => x.id === setId);
+		applyPatch(card.sets[idx], patch);
 		api.updateSet(setId, patch).catch(fail);
+		// Fill-down: carry the edited weight/reps to the later sets that aren't logged yet, so you
+		// only type a change once (e.g. drop set 2 to 7 reps → sets 3 & 4 follow). Completed sets
+		// are left untouched.
+		for (const u of planFillDown(card.sets, idx, patch)) {
+			const target = card.sets.find((x) => x.id === u.id);
+			if (!target) continue;
+			applyPatch(target, u.patch);
+			api.updateSet(u.id, u.patch).catch(fail);
+		}
 	}
 
 	function completeSet(set: SetRow) {
