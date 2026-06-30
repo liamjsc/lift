@@ -1,0 +1,208 @@
+/*
+ * lift — "Iron & Chalk" design system.
+ * Single source of truth for color, type, spacing, and the core component classes.
+ * Every screen derives its look from these tokens; see docs/design-system.md for the why.
+ * Direction: dark, gym-floor-native. Warm cast-iron base, chalk text, one molten accent.
+ */
+
+:root {
+	/* ---- Surfaces (warm charcoal "cast iron", not blue-grey) ---- */
+	--iron-900: #121317; /* deepest / behind everything */
+	--bg: #15161a; /* app background */
+	--surface: #1c1e24; /* cards, raised panels */
+	--surface-2: #23262d; /* inputs, nested wells */
+	--steel: #2a2c33; /* borders, ring tracks, dividers */
+	--steel-2: #3a3d46; /* stronger hairline, empty bars */
+
+	/* ---- Ink (chalk on iron) ---- */
+	--chalk: #ece7de; /* primary text */
+	--chalk-dim: #9a988f; /* secondary text, labels */
+	--chalk-faint: #6e6c65; /* tertiary, disabled */
+
+	/* ---- Accent: molten iron. Spend boldness here only. ---- */
+	--molten: #ff5a1f;
+	--molten-press: #e24a12;
+	--molten-ink: #1a0e08; /* text/icon on a molten fill */
+
+	/* ---- Semantic ---- */
+	--success: #4fb477; /* target met / completed */
+	--danger: #f0617f; /* destructive, errors */
+
+	/* ---- Muscle hues (informational; desaturated to sit on iron) ---- */
+	--muscle-chest: #ff6b3d;
+	--muscle-back: #5b8def;
+	--muscle-shoulders: #e0a53b;
+	--muscle-arms: #c77dff;
+	--muscle-legs: #4fb477;
+	--muscle-core: #f0617f;
+
+	/* ---- Type families ---- */
+	--font-display: 'Oswald', system-ui, sans-serif; /* condensed, industrial — headings, labels, buttons */
+	--font-body: 'Barlow', system-ui, sans-serif; /* body, prose */
+	--font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace; /* ALL numbers & data */
+
+	/* ---- Type scale (mobile-first) ---- */
+	--text-xs: 0.72rem;
+	--text-sm: 0.8rem;
+	--text-base: 0.95rem;
+	--text-lg: 1.15rem;
+	--text-xl: 1.45rem;
+	--text-2xl: 1.85rem;
+
+	/* ---- Spacing ---- */
+	--sp-1: 0.25rem;
+	--sp-2: 0.5rem;
+	--sp-3: 0.75rem;
+	--sp-4: 1rem;
+	--sp-5: 1.5rem;
+	--sp-6: 2rem;
+
+	/* ---- Radii ---- */
+	--r-sm: 8px;
+	--r-md: 12px;
+	--r-lg: 16px;
+	--r-pill: 999px;
+
+	/* ---- Misc ---- */
+	--border: 1px solid var(--steel);
+	--tap: 48px; /* minimum touch target */
+	--maxw: 32rem; /* content column */
+	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+*,
+*::before,
+*::after {
+	box-sizing: border-box;
+}
+
+html {
+	-webkit-text-size-adjust: 100%;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--chalk);
+	font-family: var(--font-body);
+	font-size: var(--text-base);
+	line-height: 1.45;
+	-webkit-font-smoothing: antialiased;
+	text-rendering: optimizeLegibility;
+}
+
+::selection {
+	background: var(--molten);
+	color: var(--molten-ink);
+}
+
+/* All numerals are mono + tabular, so columns of data line up. */
+.num {
+	font-family: var(--font-mono);
+	font-variant-numeric: tabular-nums;
+}
+
+/* ---- Eyebrows, titles, labels (the structural type) ---- */
+.eyebrow {
+	font-family: var(--font-display);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.2em;
+	font-size: var(--text-xs);
+	color: var(--molten);
+}
+.page-title {
+	font-family: var(--font-display);
+	font-weight: 600;
+	font-size: var(--text-xl);
+	letter-spacing: 0.01em;
+	margin: 0;
+	color: var(--chalk);
+}
+.section-title {
+	font-family: var(--font-display);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.14em;
+	font-size: var(--text-sm);
+	color: var(--chalk);
+	margin: 0;
+}
+.label {
+	font-family: var(--font-display);
+	font-weight: 600;
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	font-size: var(--text-xs);
+	color: var(--chalk-dim);
+}
+.muted {
+	color: var(--chalk-dim);
+}
+
+/* ---- Surfaces ---- */
+.card {
+	background: var(--surface);
+	border: var(--border);
+	border-radius: var(--r-lg);
+	padding: var(--sp-4);
+}
+
+/* ---- Buttons ---- */
+.btn {
+	font-family: var(--font-display);
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.1em;
+	font-size: var(--text-base);
+	min-height: var(--tap);
+	padding: 0 var(--sp-4);
+	border-radius: var(--r-md);
+	border: var(--border);
+	background: var(--surface);
+	color: var(--chalk);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--sp-2);
+	cursor: pointer;
+	text-decoration: none;
+	transition: background 0.15s var(--ease), transform 0.05s var(--ease);
+}
+.btn:active {
+	transform: translateY(1px);
+}
+.btn--primary {
+	background: var(--molten);
+	color: var(--molten-ink);
+	border-color: transparent;
+}
+.btn--primary:active {
+	background: var(--molten-press);
+}
+.btn--block {
+	display: flex;
+	width: 100%;
+}
+
+/* ---- Inputs ---- */
+input,
+button,
+select,
+textarea {
+	font-family: inherit;
+}
+
+/* ---- Accessibility floor ---- */
+:focus-visible {
+	outline: 2px solid var(--molten);
+	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		transition-duration: 0.01ms !important;
+	}
+}

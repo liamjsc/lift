@@ -16,7 +16,7 @@
 <div class="spark">
 	<div class="head">
 		<span class="lbl">{label}</span>
-		<span class="val">{fmt(latest)}{unit}</span>
+		<span class="val num">{fmt(latest)}{unit}</span>
 	</div>
 	<div class="bars" role="img" aria-label={`${label}: ${fmt(latest)}${unit} latest`}>
 		{#each values as v}
@@ -39,30 +39,30 @@
 		align-items: baseline;
 	}
 	.lbl {
-		font-size: 0.72rem;
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: #94a3b8;
-		font-weight: 700;
+		letter-spacing: 0.1em;
+		color: var(--chalk-dim);
+		font-weight: 600;
 	}
 	.val {
-		font-size: 0.85rem;
-		font-weight: 700;
-		color: #0f172a;
-		font-variant-numeric: tabular-nums;
+		font-size: 0.9rem;
+		font-weight: 800;
+		color: var(--chalk);
 	}
 	.bars {
 		display: flex;
 		align-items: flex-end;
-		gap: 2px;
-		height: 36px;
+		gap: 3px;
+		height: 34px;
 	}
 	.bar {
 		flex: 1;
 		height: 100%;
 		display: flex;
 		align-items: flex-end;
-		background: #f1f5f9;
+		background: var(--surface-2);
 		border-radius: 2px;
 		overflow: hidden;
 	}
@@ -72,6 +72,6 @@
 		border-radius: 2px;
 	}
 	.bar.zero {
-		background: #f8fafc;
+		background: var(--surface-2);
 	}
 </style>

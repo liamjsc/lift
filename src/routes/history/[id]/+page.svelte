@@ -28,14 +28,14 @@
 <header class="top">
 	<a class="back" href="/history" aria-label="back to history">‹</a>
 	<div class="head">
-		<h1>{s.title ?? fmtDate(s.date)}</h1>
+		<h1 class="page-title">{s.title ?? fmtDate(s.date)}</h1>
 		{#if s.title}<span class="sub">{fmtDate(s.date)}</span>{/if}
 	</div>
 </header>
 
 <main>
 	{#if s.volume > 0}
-		<p class="vol">Total volume: <strong>{fmtVolume(s.volume)} lb</strong></p>
+		<p class="vol">Total volume: <strong class="num">{fmtVolume(s.volume)} lb</strong></p>
 	{/if}
 	{#if s.notes}<p class="notes">{s.notes}</p>{/if}
 
@@ -69,7 +69,7 @@
 
 <style>
 	:global(body) {
-		background: #f1f5f9;
+		background: var(--bg);
 	}
 	.top {
 		display: flex;
@@ -83,7 +83,7 @@
 		display: grid;
 		place-items: center;
 		font-size: 1.6rem;
-		color: #2563eb;
+		color: var(--molten);
 		text-decoration: none;
 		margin-left: -0.4rem;
 	}
@@ -91,43 +91,39 @@
 		display: flex;
 		flex-direction: column;
 	}
-	h1 {
-		margin: 0;
-		font-size: 1.3rem;
-		color: #0f172a;
-	}
 	.sub {
-		font-size: 0.8rem;
-		color: #94a3b8;
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
 	}
 	main {
-		max-width: 32rem;
+		max-width: var(--maxw);
 		margin: 0 auto;
-		padding: 0 0.75rem calc(1.5rem + env(safe-area-inset-bottom));
+		padding: 0 var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
+		gap: var(--sp-3);
 	}
 	.vol {
 		margin: 0;
-		color: #64748b;
-		font-size: 0.9rem;
+		color: var(--chalk-dim);
+		font-size: var(--text-sm);
 	}
 	.vol strong {
-		color: #2563eb;
+		color: var(--chalk);
 	}
 	.notes {
 		margin: 0;
 		padding: 0.6rem 0.8rem;
-		background: #fffbeb;
-		border-radius: 8px;
-		font-size: 0.9rem;
-		color: #92400e;
+		background: color-mix(in srgb, var(--molten) 10%, var(--surface));
+		border: var(--border);
+		border-radius: var(--r-sm);
+		font-size: var(--text-sm);
+		color: var(--chalk);
 	}
 	.card {
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 12px;
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-md);
 		overflow: hidden;
 	}
 	.exhead {
@@ -135,22 +131,25 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 0.7rem 0.9rem;
-		background: #f1f5f9;
-		border-bottom: 1px solid #e2e8f0;
+		background: var(--surface-2);
+		border-bottom: var(--border);
 		text-decoration: none;
 		color: inherit;
 	}
 	.exhead:active {
-		background: #e2e8f0;
+		background: var(--steel);
 	}
 	h2 {
 		margin: 0;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
 		font-size: 1rem;
-		font-weight: 700;
-		color: #0f172a;
+		font-weight: 600;
+		color: var(--chalk);
 	}
 	.chev {
-		color: #cbd5e1;
+		color: var(--chalk-faint);
 		font-size: 1.2rem;
 	}
 	table {
@@ -159,29 +158,31 @@
 	}
 	th {
 		text-align: center;
-		font-size: 0.7rem;
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: #94a3b8;
+		letter-spacing: 0.08em;
+		color: var(--chalk-faint);
 		padding: 0.4rem;
 		font-weight: 600;
 	}
 	td {
 		text-align: center;
 		padding: 0.5rem 0.4rem;
+		font-family: var(--font-mono);
 		font-variant-numeric: tabular-nums;
-		color: #0f172a;
-		border-top: 1px solid #f1f5f9;
+		color: var(--chalk);
+		border-top: var(--border);
 	}
 	td.num {
-		color: #94a3b8;
-		font-weight: 600;
+		color: var(--chalk-dim);
+		font-weight: 700;
 	}
 	.noset {
 		padding: 0.8rem;
 		text-align: center;
-		color: #cbd5e1;
-		font-size: 0.85rem;
+		color: var(--chalk-faint);
+		font-size: var(--text-sm);
 		margin: 0;
 	}
 </style>

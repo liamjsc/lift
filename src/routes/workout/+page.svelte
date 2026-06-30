@@ -1,7 +1,6 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { authClient } from '$lib/auth-client';
 	import { api, type ExerciseCard as Card, type SetRow } from '$lib/workoutClient';
+	import AppHeader from '$lib/components/AppHeader.svelte';
 	import ExerciseCardView from '$lib/components/ExerciseCard.svelte';
 	import RestTimer from '$lib/components/RestTimer.svelte';
 	import AddExerciseSheet from '$lib/components/AddExerciseSheet.svelte';
@@ -143,30 +142,22 @@
 	);
 	// Bottom thumb-zone shows the rest timer while counting, else the primary lifecycle action.
 	let showActionBar = $derived(!restActive && (status === 'planned' || status === 'active'));
-
-	async function signOut() {
-		await authClient.signOut();
-		goto('/login');
-	}
 </script>
 
 <svelte:head>
 	<title>Workout — lift</title>
 </svelte:head>
 
-<header class="top">
-	<div>
-		<span class="eyebrow">{eyebrow}</span>
-		<h1>{heading}</h1>
-		{#if status === 'planned'}
-			<span class="badge">Ready to start · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}</span>
-		{/if}
-	</div>
-	<div class="navbtns">
-		<a class="histlink" href="/">Home</a>
-		<a class="histlink" href="/history">History</a>
-		<button class="signout" onclick={signOut} aria-label="sign out" title="Sign out">⏻</button>
-	</div>
+<AppHeader active="workout" />
+
+<header class="pagehead">
+	<span class="eyebrow">{eyebrow}</span>
+	<h1 class="page-title">{heading}</h1>
+	{#if status === 'planned'}
+		<span class="badge num"
+			>Ready to start · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}</span
+		>
+	{/if}
 </header>
 
 <main class:resting={restActive} class:hasbar={showActionBar}>
@@ -223,75 +214,33 @@
 
 <style>
 	:global(body) {
-		background: #f1f5f9;
+		background: var(--bg);
 	}
-	.top {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: 0.5rem;
-		padding: 1rem 1rem 0.25rem;
-	}
-	.navbtns {
-		flex: none;
-		display: flex;
-		align-items: center;
-		gap: 0.25rem;
-	}
-	.histlink {
-		min-height: 44px;
-		display: inline-flex;
-		align-items: center;
-		padding: 0 0.75rem;
-		border-radius: 10px;
-		color: #2563eb;
-		font-weight: 600;
-		font-size: 0.9rem;
-		text-decoration: none;
-	}
-	.histlink:active {
-		background: #eff6ff;
-	}
-	.signout {
-		flex: none;
-		min-width: 44px;
-		min-height: 44px;
-		border: none;
-		border-radius: 10px;
-		background: transparent;
-		color: #94a3b8;
-		font-size: 1.3rem;
-		cursor: pointer;
-	}
-	.signout:active {
-		background: #e2e8f0;
+	.pagehead {
+		max-width: var(--maxw);
+		margin: 0 auto;
+		padding: var(--sp-3) var(--sp-4) var(--sp-1);
 	}
 	.eyebrow {
-		font-size: 0.72rem;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
-		color: #94a3b8;
-		font-weight: 700;
+		display: block;
 	}
-	h1 {
-		margin: 0.1rem 0 0;
-		font-size: 1.5rem;
-		color: #0f172a;
+	.page-title {
+		margin: 0.15rem 0 0;
 	}
 	.badge {
 		display: inline-block;
-		margin-top: 0.4rem;
+		margin-top: var(--sp-2);
 		padding: 0.2rem 0.6rem;
-		border-radius: 999px;
-		background: #ede9fe;
-		color: #6d28d9;
-		font-size: 0.72rem;
+		border-radius: var(--r-pill);
+		background: color-mix(in srgb, var(--molten) 16%, transparent);
+		color: var(--molten);
+		font-size: var(--text-xs);
 		font-weight: 700;
 	}
 	main {
-		max-width: 32rem;
+		max-width: var(--maxw);
 		margin: 0 auto;
-		padding: 0.75rem 0.75rem calc(1.5rem + env(safe-area-inset-bottom));
+		padding: var(--sp-3) var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
 	}
 	main.resting,
 	main.hasbar {
@@ -300,32 +249,40 @@
 	.cards {
 		display: flex;
 		flex-direction: column;
-		gap: 0.85rem;
+		gap: var(--sp-3);
 	}
 	.addex {
 		width: 100%;
-		margin-top: 1rem;
-		padding: 1rem;
+		margin-top: var(--sp-4);
+		padding: var(--sp-4);
 		min-height: 56px;
-		border: 1.5px dashed #cbd5e1;
-		border-radius: 12px;
+		border: 1.5px dashed var(--steel-2);
+		border-radius: var(--r-md);
 		background: transparent;
-		color: #2563eb;
-		font-weight: 700;
-		font-size: 1rem;
+		color: var(--chalk-dim);
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		font-weight: 600;
+		font-size: var(--text-base);
 		cursor: pointer;
 	}
 	.addex:active {
-		background: #eff6ff;
+		background: var(--surface);
+		color: var(--chalk);
 	}
 	.empty {
 		text-align: center;
 		padding: 3rem 1rem;
-		color: #64748b;
+		color: var(--chalk-dim);
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--sp-2);
 	}
 	.empty .sub {
-		font-size: 0.9rem;
-		color: #94a3b8;
+		font-size: var(--text-sm);
+		color: var(--chalk-faint);
 		margin-top: -0.25rem;
 	}
 	.actionbar {
@@ -336,47 +293,55 @@
 		z-index: 40;
 		padding: 0.6rem max(0.75rem, env(safe-area-inset-left))
 			calc(0.6rem + env(safe-area-inset-bottom)) max(0.75rem, env(safe-area-inset-right));
-		background: #ffffffee;
+		background: color-mix(in srgb, var(--bg) 90%, transparent);
 		backdrop-filter: blur(8px);
-		border-top: 1px solid #e2e8f0;
+		border-top: var(--border);
 	}
 	.actionbar button {
 		width: 100%;
-		max-width: 32rem;
+		max-width: var(--maxw);
 		margin: 0 auto;
-		display: block;
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		min-height: 56px;
-		border-radius: 12px;
-		font-size: 1.05rem;
-		font-weight: 800;
+		border-radius: var(--r-md);
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.1em;
+		font-size: var(--text-base);
+		font-weight: 700;
 		cursor: pointer;
 	}
 	.start {
 		border: none;
-		background: #16a34a;
-		color: #fff;
+		background: var(--molten);
+		color: var(--molten-ink);
 	}
 	.start:active {
-		background: #15803d;
+		background: var(--molten-press);
 	}
 	.finish {
-		border: 1.5px solid #cbd5e1;
-		background: #fff;
-		color: #0f172a;
+		border: var(--border);
+		background: var(--surface);
+		color: var(--chalk);
 	}
 	.finish:active {
-		background: #f1f5f9;
+		background: var(--surface-2);
 	}
 	.primary {
-		margin-top: 1rem;
-		padding: 1rem 1.5rem;
+		margin-top: var(--sp-4);
+		padding: var(--sp-4) var(--sp-5);
 		min-height: 56px;
 		border: none;
-		border-radius: 12px;
-		background: #2563eb;
-		color: #fff;
+		border-radius: var(--r-md);
+		background: var(--molten);
+		color: var(--molten-ink);
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
 		font-weight: 700;
-		font-size: 1rem;
+		font-size: var(--text-base);
 		cursor: pointer;
 	}
 	.flash {
@@ -387,10 +352,11 @@
 		z-index: 60;
 		max-width: 90vw;
 		padding: 0.7rem 1.1rem;
-		background: #1e293b;
-		color: #fee2e2;
-		border-radius: 10px;
-		font-size: 0.9rem;
-		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+		background: var(--surface-2);
+		color: var(--chalk);
+		border: var(--border);
+		border-radius: var(--r-sm);
+		font-size: var(--text-sm);
+		box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
 	}
 </style>

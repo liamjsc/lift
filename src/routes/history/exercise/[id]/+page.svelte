@@ -29,7 +29,7 @@
 
 <header class="top">
 	<a class="back" href="/history" aria-label="back to history">‹</a>
-	<h1>{ex.name}</h1>
+	<h1 class="page-title">{ex.name}</h1>
 </header>
 
 <main>
@@ -37,12 +37,12 @@
 		<div class="best">
 			<div class="stat">
 				<span class="label">Est. 1RM</span>
-				<span class="value">{ex.bestEst1RM} lb</span>
+				<span class="value num">{ex.bestEst1RM} lb</span>
 			</div>
 			{#if ex.bestSet}
 				<div class="stat">
 					<span class="label">Best set</span>
-					<span class="value">{setStr(ex.bestSet)}</span>
+					<span class="value num">{setStr(ex.bestSet)}</span>
 				</div>
 			{/if}
 		</div>
@@ -57,10 +57,10 @@
 				<li>
 					<a class="row" href={`/history/${s.sessionId}`}>
 						<span class="date">{fmtDate(s.date)}</span>
-						<span class="sets">
+						<span class="sets num">
 							{#each s.sets as set, i}<span class="set">{setStr(set)}</span>{#if i < s.sets.length - 1}<span class="dot">·</span>{/if}{/each}
 						</span>
-						{#if s.topEst1RM != null}<span class="e1">{s.topEst1RM}</span>{/if}
+						{#if s.topEst1RM != null}<span class="e1 num">{s.topEst1RM}</span>{/if}
 					</a>
 				</li>
 			{/each}
@@ -70,7 +70,7 @@
 
 <style>
 	:global(body) {
-		background: #f1f5f9;
+		background: var(--bg);
 	}
 	.top {
 		display: flex;
@@ -84,23 +84,18 @@
 		display: grid;
 		place-items: center;
 		font-size: 1.6rem;
-		color: #2563eb;
+		color: var(--molten);
 		text-decoration: none;
 		margin-left: -0.4rem;
 	}
-	h1 {
-		margin: 0;
-		font-size: 1.3rem;
-		color: #0f172a;
-	}
 	main {
-		max-width: 32rem;
+		max-width: var(--maxw);
 		margin: 0 auto;
-		padding: 0 0.75rem calc(1.5rem + env(safe-area-inset-bottom));
+		padding: 0 var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
 	}
 	.best {
 		display: flex;
-		gap: 0.75rem;
+		gap: var(--sp-3);
 		margin-bottom: 0.4rem;
 	}
 	.stat {
@@ -109,27 +104,27 @@
 		flex-direction: column;
 		gap: 0.15rem;
 		padding: 0.9rem 1rem;
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 12px;
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-md);
 	}
 	.label {
-		font-size: 0.7rem;
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: #94a3b8;
-		font-weight: 700;
+		letter-spacing: 0.1em;
+		color: var(--chalk-dim);
+		font-weight: 600;
 	}
 	.value {
 		font-size: 1.5rem;
 		font-weight: 800;
-		color: #0f172a;
-		font-variant-numeric: tabular-nums;
+		color: var(--chalk);
 	}
 	.hint {
 		margin: 0 0 0.85rem;
-		font-size: 0.75rem;
-		color: #94a3b8;
+		font-size: var(--text-xs);
+		color: var(--chalk-faint);
 	}
 	.list {
 		list-style: none;
@@ -137,7 +132,7 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.4rem;
+		gap: var(--sp-2);
 	}
 	.row {
 		display: flex;
@@ -145,19 +140,20 @@
 		gap: 0.6rem;
 		padding: 0.7rem 0.9rem;
 		min-height: 52px;
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 10px;
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-sm);
 		text-decoration: none;
 		color: inherit;
 	}
 	.row:active {
-		background: #f8fafc;
+		background: var(--surface-2);
 	}
 	.date {
+		font-family: var(--font-display);
 		font-weight: 600;
-		color: #475569;
-		font-size: 0.85rem;
+		color: var(--chalk-dim);
+		font-size: var(--text-sm);
 		white-space: nowrap;
 	}
 	.sets {
@@ -166,22 +162,20 @@
 		flex-wrap: wrap;
 		gap: 0.3rem;
 		align-items: baseline;
-		font-variant-numeric: tabular-nums;
-		color: #0f172a;
+		color: var(--chalk);
 		font-size: 0.9rem;
 	}
 	.dot {
-		color: #cbd5e1;
+		color: var(--chalk-faint);
 	}
 	.e1 {
-		color: #2563eb;
+		color: var(--molten);
 		font-weight: 700;
-		font-variant-numeric: tabular-nums;
 		white-space: nowrap;
 	}
 	.empty {
 		text-align: center;
-		color: #94a3b8;
+		color: var(--chalk-dim);
 		padding: 3rem 1rem;
 	}
 </style>

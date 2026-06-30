@@ -71,7 +71,7 @@
 		position: fixed;
 		inset: 0;
 		z-index: 50;
-		background: rgba(15, 23, 42, 0.4);
+		background: rgba(0, 0, 0, 0.55);
 	}
 	.sheet {
 		position: fixed;
@@ -82,44 +82,52 @@
 		height: 80vh;
 		display: flex;
 		flex-direction: column;
-		background: #fff;
+		background: var(--surface);
+		border-top: var(--border);
 		border-radius: 18px 18px 0 0;
-		box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.25);
+		box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.5);
 	}
 	.grab {
 		width: 40px;
 		height: 4px;
 		border-radius: 2px;
-		background: #cbd5e1;
+		background: var(--steel-2);
 		margin: 0.6rem auto 0.3rem;
 	}
 	.searchbar {
 		display: flex;
 		gap: 0.5rem;
 		padding: 0.5rem 0.9rem;
-		border-bottom: 1px solid #eef2f6;
+		border-bottom: var(--border);
 	}
 	.search {
 		flex: 1;
 		min-height: 48px;
 		padding: 0 0.9rem;
 		font-size: 1rem;
-		border: 1px solid #e2e8f0;
-		border-radius: 10px;
-		background: #f8fafc;
+		border: var(--border);
+		border-radius: var(--r-sm);
+		background: var(--surface-2);
+		color: var(--chalk);
+	}
+	.search::placeholder {
+		color: var(--chalk-faint);
 	}
 	.search:focus {
-		outline: 2px solid #2563eb;
-		background: #fff;
+		outline: 2px solid var(--molten);
+		background: var(--bg);
 	}
 	.cancel {
 		min-height: 48px;
 		padding: 0 0.9rem;
 		border: none;
 		background: transparent;
-		color: #2563eb;
+		color: var(--molten);
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
 		font-weight: 600;
-		font-size: 0.95rem;
+		font-size: var(--text-sm);
 		cursor: pointer;
 	}
 	.list {
@@ -138,27 +146,29 @@
 		padding: 0.75rem 1rem;
 		min-height: 56px;
 		border: none;
-		border-bottom: 1px solid #f1f5f9;
-		background: #fff;
+		border-bottom: var(--border);
+		background: transparent;
 		text-align: left;
 		cursor: pointer;
 	}
 	.item:active {
-		background: #eff6ff;
+		background: var(--surface-2);
 	}
 	.name {
+		font-family: var(--font-display);
 		font-size: 1rem;
 		font-weight: 600;
-		color: #0f172a;
+		letter-spacing: 0.02em;
+		color: var(--chalk);
 	}
 	.meta {
-		font-size: 0.8rem;
-		color: #94a3b8;
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
 		text-transform: capitalize;
 	}
 	.empty {
 		padding: 2rem;
 		text-align: center;
-		color: #94a3b8;
+		color: var(--chalk-dim);
 	}
 </style>

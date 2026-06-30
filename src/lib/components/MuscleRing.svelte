@@ -15,26 +15,25 @@
 
 <div class="ring">
 	<div class="dial">
-		<svg viewBox="0 0 80 80">
-			<circle cx="40" cy="40" r={R} fill="none" stroke="#e2e8f0" stroke-width="8" />
+		<svg viewBox="0 0 84 84">
+			<circle cx="42" cy="42" r={R} fill="none" stroke="var(--steel)" stroke-width="8" />
 			<circle
-				cx="40"
-				cy="40"
+				cx="42"
+				cy="42"
 				r={R}
 				fill="none"
 				stroke={color}
 				stroke-width="8"
 				stroke-linecap="round"
 				stroke-dasharray={`${dash} ${C}`}
-				transform="rotate(-90 40 40)"
+				transform="rotate(-90 42 42)"
 			/>
 		</svg>
 		<div class="center">
-			<span class="sets">{sets}</span>
-			<span class="target">/{target}</span>
+			<span class="sets num">{sets}</span><span class="target num">/{target}</span>
 		</div>
 	</div>
-	<span class="label" class:done>{group}{#if done}&nbsp;✓{/if}</span>
+	<span class="rlabel" class:done>{group}{#if done}&nbsp;✓{/if}</span>
 </div>
 
 <style>
@@ -42,43 +41,49 @@
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-		gap: 0.3rem;
+		gap: var(--sp-2);
 	}
 	.dial {
 		position: relative;
-		width: 80px;
-		height: 80px;
+		width: 84px;
+		height: 84px;
 	}
 	svg {
-		width: 80px;
-		height: 80px;
-		transition: stroke-dasharray 0.4s ease;
+		width: 84px;
+		height: 84px;
+		transition: stroke-dasharray 0.45s var(--ease);
 	}
+	/* Fix: align-items center (was baseline) so the number sits dead-center in the dial. */
 	.center {
 		position: absolute;
 		inset: 0;
 		display: flex;
-		align-items: baseline;
+		align-items: center;
 		justify-content: center;
 		gap: 1px;
 	}
 	.sets {
-		font-size: 1.25rem;
 		font-weight: 800;
-		color: #0f172a;
-		font-variant-numeric: tabular-nums;
+		font-size: 1.6rem;
+		line-height: 1;
+		color: var(--chalk);
 	}
 	.target {
-		font-size: 0.8rem;
-		color: #94a3b8;
-		font-variant-numeric: tabular-nums;
-	}
-	.label {
-		font-size: 0.78rem;
 		font-weight: 600;
-		color: #475569;
+		font-size: 0.8rem;
+		color: var(--chalk-dim);
+		align-self: flex-end;
+		margin-bottom: 0.28rem;
 	}
-	.label.done {
-		color: #16a34a;
+	.rlabel {
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.09em;
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--chalk-dim);
+	}
+	.rlabel.done {
+		color: var(--success);
 	}
 </style>

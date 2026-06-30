@@ -1,4 +1,6 @@
 <script lang="ts">
+	import AppHeader from '$lib/components/AppHeader.svelte';
+
 	let { data } = $props();
 
 	function fmtDate(d: string): string {
@@ -19,26 +21,25 @@
 	<title>History — lift</title>
 </svelte:head>
 
-<header class="top">
-	<a class="back" href="/" aria-label="back to home">‹</a>
-	<h1>History</h1>
-	<a class="homelink" href="/workout">Workout</a>
-	<span class="count">{data.sessions.length}</span>
-</header>
+<AppHeader active="history" />
 
 <main>
+	<div class="pagehead">
+		<h1 class="page-title">History</h1>
+		<span class="count num">{data.sessions.length} sessions</span>
+	</div>
 	{#if data.sessions.length === 0}
-		<p class="empty">No completed workouts yet.</p>
+		<p class="empty">No completed workouts yet — finish one and it lands here.</p>
 	{:else}
 		<ul class="list">
 			{#each data.sessions as s (s.id)}
 				<li>
 					<a class="row" href={`/history/${s.id}`}>
-						<div class="main">
+						<div class="rmain">
 							<span class="date">{fmtDate(s.date)}</span>
 							{#if s.title}<span class="title">{s.title}</span>{/if}
 						</div>
-						<div class="stats">
+						<div class="stats num">
 							<span>{s.exerciseCount} ex</span>
 							<span>{s.setCount} sets</span>
 							{#if s.volume > 0}<span class="vol">{fmtVolume(s.volume)} lb</span>{/if}
@@ -53,56 +54,24 @@
 
 <style>
 	:global(body) {
-		background: #f1f5f9;
-	}
-	.top {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.75rem 1rem;
-		position: sticky;
-		top: 0;
-		background: #f1f5f9;
-		z-index: 5;
-	}
-	.back {
-		min-width: 40px;
-		min-height: 40px;
-		display: grid;
-		place-items: center;
-		font-size: 1.6rem;
-		color: #2563eb;
-		text-decoration: none;
-		margin-left: -0.4rem;
-	}
-	h1 {
-		flex: 1;
-		margin: 0;
-		font-size: 1.4rem;
-		color: #0f172a;
-	}
-	.homelink {
-		padding: 0.3rem 0.6rem;
-		min-height: 36px;
-		display: inline-flex;
-		align-items: center;
-		border-radius: 8px;
-		color: #2563eb;
-		font-weight: 600;
-		font-size: 0.85rem;
-		text-decoration: none;
-	}
-	.count {
-		color: #94a3b8;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-		min-width: 1.2rem;
-		text-align: right;
+		background: var(--bg);
 	}
 	main {
-		max-width: 32rem;
+		max-width: var(--maxw);
 		margin: 0 auto;
-		padding: 0 0.75rem calc(1.5rem + env(safe-area-inset-bottom));
+		padding: var(--sp-2) var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
+	}
+	.pagehead {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--sp-2);
+		padding: var(--sp-2) var(--sp-1) var(--sp-4);
+	}
+	.count {
+		color: var(--chalk-dim);
+		font-size: var(--text-sm);
+		font-weight: 600;
 	}
 	.list {
 		list-style: none;
@@ -110,57 +79,58 @@
 		padding: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: var(--sp-2);
 	}
 	.row {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
+		gap: var(--sp-3);
 		padding: 0.85rem 1rem;
 		min-height: 64px;
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 12px;
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-md);
 		text-decoration: none;
 		color: inherit;
 	}
 	.row:active {
-		background: #f8fafc;
+		background: var(--surface-2);
 	}
-	.main {
+	.rmain {
 		display: flex;
 		flex-direction: column;
 		gap: 0.1rem;
 		min-width: 0;
 	}
 	.date {
-		font-weight: 700;
-		color: #0f172a;
+		font-family: var(--font-display);
+		font-weight: 600;
+		letter-spacing: 0.02em;
+		color: var(--chalk);
 	}
 	.title {
-		font-size: 0.85rem;
-		color: #64748b;
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
 	}
 	.stats {
 		margin-left: auto;
 		display: flex;
-		gap: 0.6rem;
-		font-size: 0.8rem;
-		color: #94a3b8;
-		font-variant-numeric: tabular-nums;
+		gap: 0.7rem;
+		font-size: var(--text-xs);
+		color: var(--chalk-dim);
 		white-space: nowrap;
 	}
 	.stats .vol {
-		color: #2563eb;
-		font-weight: 600;
+		color: var(--chalk);
+		font-weight: 700;
 	}
 	.chev {
-		color: #cbd5e1;
+		color: var(--chalk-faint);
 		font-size: 1.3rem;
 	}
 	.empty {
 		text-align: center;
-		color: #94a3b8;
+		color: var(--chalk-dim);
 		padding: 3rem 1rem;
 	}
 </style>

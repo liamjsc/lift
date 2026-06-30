@@ -29,7 +29,7 @@
 	let menuOpen = $state(false);
 </script>
 
-<section class="card">
+<section class="excard">
 	<header>
 		<h2>{card.name}</h2>
 		<div class="menu">
@@ -52,8 +52,8 @@
 		</div>
 	</header>
 
-	<div class="head">
-		<span class="num">Set</span>
+	<div class="colhead">
+		<span>Set</span>
 		<span class="prev">Previous</span>
 		<span>Weight</span>
 		<span>Reps</span>
@@ -75,26 +75,28 @@
 </section>
 
 <style>
-	.card {
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 14px;
+	.excard {
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-lg);
 		overflow: hidden;
-		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 	}
 	header {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding: 0.7rem 0.9rem;
-		background: #f1f5f9;
-		border-bottom: 1px solid #e2e8f0;
+		padding: 0.6rem 0.9rem;
+		background: var(--surface-2);
+		border-bottom: var(--border);
 	}
 	h2 {
 		margin: 0;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
 		font-size: 1.05rem;
-		font-weight: 700;
-		color: #0f172a;
+		font-weight: 600;
+		color: var(--chalk);
 	}
 	.menu {
 		position: relative;
@@ -105,7 +107,7 @@
 		border: none;
 		background: transparent;
 		font-size: 1.4rem;
-		color: #64748b;
+		color: var(--chalk-dim);
 		cursor: pointer;
 		line-height: 1;
 	}
@@ -114,10 +116,10 @@
 		right: 0;
 		top: 44px;
 		z-index: 20;
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 10px;
-		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-sm);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
 		display: flex;
 		flex-direction: column;
 		min-width: 180px;
@@ -128,32 +130,33 @@
 		padding: 0.8rem 1rem;
 		min-height: 48px;
 		border: none;
-		background: #fff;
-		font-size: 0.95rem;
+		background: var(--surface);
+		font-size: var(--text-base);
 		cursor: pointer;
-		color: #0f172a;
+		color: var(--chalk);
 	}
 	.dropdown button:disabled {
-		color: #cbd5e1;
+		color: var(--chalk-faint);
 	}
 	.dropdown button:not(:last-child) {
-		border-bottom: 1px solid #f1f5f9;
+		border-bottom: var(--border);
 	}
 	.dropdown .danger {
-		color: #dc2626;
+		color: var(--danger);
 	}
-	.head {
+	.colhead {
 		display: grid;
 		grid-template-columns: 2.2rem 1fr 1fr 1fr 3.2rem;
 		gap: 0.4rem;
-		padding: 0.4rem 0.6rem;
-		font-size: 0.72rem;
+		padding: 0.5rem 0.6rem 0.2rem;
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
 		text-transform: uppercase;
-		letter-spacing: 0.04em;
-		color: #94a3b8;
+		letter-spacing: 0.08em;
+		color: var(--chalk-faint);
 		text-align: center;
 	}
-	.head .prev {
+	.colhead .prev {
 		text-align: center;
 	}
 	.addset {
@@ -161,14 +164,17 @@
 		padding: 0.85rem;
 		min-height: 50px;
 		border: none;
-		border-top: 1px solid #f1f5f9;
-		background: #f8fafc;
-		color: #2563eb;
-		font-weight: 700;
-		font-size: 0.95rem;
+		border-top: var(--border);
+		background: transparent;
+		color: var(--molten);
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		font-weight: 600;
+		font-size: var(--text-sm);
 		cursor: pointer;
 	}
 	.addset:active {
-		background: #eff6ff;
+		background: var(--surface-2);
 	}
 </style>

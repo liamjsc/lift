@@ -139,11 +139,14 @@
 		align-items: center;
 		justify-content: flex-end;
 		padding-right: 1.25rem;
-		background: #dc2626;
-		color: #fff;
+		background: var(--danger);
+		color: var(--molten-ink);
 		border: none;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
 		font-weight: 700;
-		font-size: 0.95rem;
+		font-size: var(--text-sm);
 		cursor: pointer;
 	}
 	.row {
@@ -154,23 +157,22 @@
 		gap: 0.4rem;
 		padding: 0.3rem 0.6rem;
 		min-height: 52px;
-		background: #fff;
+		background: var(--surface);
 		touch-action: pan-y;
 	}
 	.row.done {
-		background: #ecfdf5;
+		background: color-mix(in srgb, var(--success) 12%, var(--surface));
 	}
 	.num {
 		text-align: center;
-		font-weight: 600;
-		color: #475569;
-		font-variant-numeric: tabular-nums;
+		font-weight: 700;
+		color: var(--chalk-dim);
 	}
 	.prev {
 		text-align: center;
-		color: #94a3b8;
-		font-size: 0.85rem;
-		font-variant-numeric: tabular-nums;
+		color: var(--chalk-faint);
+		font-family: var(--font-mono);
+		font-size: 0.8rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
@@ -179,33 +181,37 @@
 		min-height: 48px;
 		width: 100%;
 		text-align: center;
+		font-family: var(--font-mono);
+		font-weight: 700;
 		font-size: 1.05rem;
-		font-variant-numeric: tabular-nums;
-		border: 1px solid #e2e8f0;
-		border-radius: 8px;
-		background: #f8fafc;
-		color: #0f172a;
+		border: var(--border);
+		border-radius: var(--r-sm);
+		background: var(--surface-2);
+		color: var(--chalk);
+	}
+	.field::placeholder {
+		color: var(--chalk-faint);
 	}
 	.field:focus {
-		outline: 2px solid #2563eb;
+		outline: 2px solid var(--molten);
 		outline-offset: -1px;
-		background: #fff;
+		background: var(--bg);
 	}
 	.check {
 		min-height: 48px;
 		min-width: 48px;
-		border: 2px solid #cbd5e1;
-		border-radius: 10px;
-		background: #fff;
-		color: #fff;
+		border: 2px solid var(--steel-2);
+		border-radius: var(--r-sm);
+		background: transparent;
+		color: var(--molten-ink);
 		font-size: 1.3rem;
 		font-weight: 800;
 		line-height: 1;
 		cursor: pointer;
 	}
 	.check.on {
-		background: #16a34a;
-		border-color: #16a34a;
+		background: var(--success);
+		border-color: var(--success);
 	}
 	.check:active {
 		transform: scale(0.94);

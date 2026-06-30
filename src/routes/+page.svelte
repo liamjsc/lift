@@ -1,20 +1,13 @@
 <script lang="ts">
-	import { goto } from '$app/navigation';
-	import { authClient } from '$lib/auth-client';
+	import AppHeader from '$lib/components/AppHeader.svelte';
 	import MuscleRing from '$lib/components/MuscleRing.svelte';
 	import Sparkbars from '$lib/components/Sparkbars.svelte';
 
 	let { data } = $props();
 	const d = $derived(data.dashboard);
 
-	const COLOR: Record<string, string> = {
-		Chest: '#ef4444',
-		Back: '#3b82f6',
-		Shoulders: '#f59e0b',
-		Arms: '#8b5cf6',
-		Legs: '#10b981',
-		Core: '#ec4899'
-	};
+	// Muscle hue per group lives in the design tokens; reference it by CSS variable.
+	const hue = (group: string) => `var(--muscle-${group.toLowerCase()})`;
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
 
@@ -25,59 +18,44 @@
 		const f = (dt: Date) => dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 		return `${f(start)} – ${f(end)}`;
 	}
-
-	async function signOut() {
-		await authClient.signOut();
-		goto('/login');
-	}
 </script>
 
 <svelte:head>
 	<title>lift</title>
 </svelte:head>
 
-<header class="top">
-	<div class="brand">🏋️ lift</div>
-	<nav>
-		<a class="active" href="/" aria-current="page">Home</a>
-		<a href="/workout">Workout</a>
-		<a href="/history">History</a>
-	</nav>
-	<button class="signout" onclick={signOut} aria-label="sign out" title="Sign out">⏻</button>
-</header>
+<AppHeader active="home" />
 
 <main>
-	<section class="week">
+	<section class="week card">
 		<div class="weekhead">
-			<h1>This week{firstName ? `, ${firstName}` : ''}</h1>
-			<span class="range">{weekLabel(d.weekStart)} · {d.totalSets} sets</span>
+			<div>
+				<div class="eyebrow">This week</div>
+				<h1 class="page-title">{firstName || 'Your training'}</h1>
+			</div>
+			<span class="range num">{weekLabel(d.weekStart)} · {d.totalSets} sets</span>
 		</div>
 		<div class="rings">
 			{#each d.rings as r (r.group)}
-				<MuscleRing
-					group={r.group}
-					sets={r.sets}
-					target={r.target}
-					pct={r.pct}
-					color={COLOR[r.group]}
-				/>
+				<MuscleRing group={r.group} sets={r.sets} target={r.target} pct={r.pct} color={hue(r.group)} />
 			{/each}
 		</div>
-		<a class="cta" href="/workout">Start / continue today’s workout →</a>
 	</section>
+
+	<a class="btn btn--primary btn--block start" href="/workout">▸ Start today’s lift</a>
 
 	<section class="progress">
 		<div class="proghead">
-			<h2>Progress · last 12 weeks</h2>
-			<span class="note">bodyweight moves count as reps, not lb</span>
+			<h2 class="section-title">Progress · 12 weeks</h2>
+			<span class="note muted">Bodyweight moves count as reps, not pounds.</span>
 		</div>
 		<div class="grid">
 			{#each d.series as s (s.group)}
-				<article class="card" style:--accent={COLOR[s.group]}>
-					<h3>{s.group}</h3>
-					<Sparkbars values={s.volume} color={COLOR[s.group]} label="Volume" unit=" lb" />
+				<article class="card pcard" style:--accent={hue(s.group)}>
+					<h3 class="pname">{s.group}</h3>
+					<Sparkbars values={s.volume} color={hue(s.group)} label="Volume" unit=" lb" />
 					{#if s.hasBodyweight}
-						<Sparkbars values={s.bwReps} color="#94a3b8" label="Bodyweight reps" />
+						<Sparkbars values={s.bwReps} color="var(--steel-2)" label="Bodyweight reps" />
 					{/if}
 				</article>
 			{/each}
@@ -86,141 +64,66 @@
 </main>
 
 <style>
-	:global(body) {
-		background: #f1f5f9;
-	}
-	.top {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		padding: 0.75rem 1rem;
-		background: #fff;
-		border-bottom: 1px solid #e2e8f0;
-		position: sticky;
-		top: 0;
-		z-index: 10;
-	}
-	.brand {
-		font-weight: 800;
-		color: #0f172a;
-	}
-	nav {
-		display: flex;
-		gap: 0.25rem;
-		margin-left: auto;
-	}
-	nav a {
-		padding: 0.4rem 0.7rem;
-		min-height: 40px;
-		display: inline-flex;
-		align-items: center;
-		border-radius: 8px;
-		text-decoration: none;
-		color: #64748b;
-		font-weight: 600;
-		font-size: 0.9rem;
-	}
-	nav a.active {
-		color: #2563eb;
-		background: #eff6ff;
-	}
-	.signout {
-		min-width: 40px;
-		min-height: 40px;
-		border: none;
-		background: transparent;
-		color: #94a3b8;
-		font-size: 1.2rem;
-		cursor: pointer;
-		border-radius: 8px;
-	}
 	main {
-		max-width: 32rem;
+		max-width: var(--maxw);
 		margin: 0 auto;
-		padding: 1rem 0.75rem calc(2rem + env(safe-area-inset-bottom));
+		padding: var(--sp-4) var(--sp-3) calc(var(--sp-6) + env(safe-area-inset-bottom));
 		display: flex;
 		flex-direction: column;
-		gap: 1.25rem;
-	}
-	.week {
-		background: #fff;
-		border: 1px solid #e2e8f0;
-		border-radius: 16px;
-		padding: 1rem;
+		gap: var(--sp-4);
 	}
 	.weekhead {
 		display: flex;
-		align-items: baseline;
+		align-items: flex-start;
 		justify-content: space-between;
-		gap: 0.5rem;
+		gap: var(--sp-2);
 		flex-wrap: wrap;
-		margin-bottom: 0.9rem;
-	}
-	h1 {
-		margin: 0;
-		font-size: 1.3rem;
-		color: #0f172a;
+		margin-bottom: var(--sp-4);
 	}
 	.range {
-		font-size: 0.82rem;
-		color: #94a3b8;
-		font-variant-numeric: tabular-nums;
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
+		font-weight: 600;
+		align-self: flex-end;
 	}
 	.rings {
 		display: grid;
 		grid-template-columns: repeat(3, 1fr);
-		gap: 0.9rem 0.5rem;
+		gap: var(--sp-5) var(--sp-2);
 	}
-	.cta {
-		display: block;
-		margin-top: 1rem;
-		text-align: center;
-		padding: 0.85rem;
-		min-height: 50px;
-		border-radius: 12px;
-		background: #2563eb;
-		color: #fff;
-		font-weight: 700;
-		text-decoration: none;
-	}
-	.cta:active {
-		background: #1d4ed8;
+	.start {
+		margin-top: calc(-1 * var(--sp-1));
 	}
 	.proghead {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
-		gap: 0.5rem;
+		gap: var(--sp-2);
 		flex-wrap: wrap;
-		margin: 0 0.25rem 0.25rem;
-	}
-	h2 {
-		margin: 0;
-		font-size: 1rem;
-		color: #0f172a;
+		margin: 0 var(--sp-1) var(--sp-3);
 	}
 	.note {
-		font-size: 0.72rem;
-		color: #94a3b8;
+		font-size: var(--text-xs);
 	}
 	.grid {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 0.6rem;
+		gap: var(--sp-3);
 	}
-	.card {
-		background: #fff;
-		border: 1px solid #e2e8f0;
+	.pcard {
 		border-left: 3px solid var(--accent);
-		border-radius: 12px;
-		padding: 0.7rem 0.8rem;
+		padding: var(--sp-3);
 		display: flex;
 		flex-direction: column;
-		gap: 0.5rem;
+		gap: var(--sp-3);
 	}
-	h3 {
+	.pname {
 		margin: 0;
-		font-size: 0.95rem;
-		color: #0f172a;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-weight: 600;
+		font-size: var(--text-base);
+		color: var(--chalk);
 	}
 </style>

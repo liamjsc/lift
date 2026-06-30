@@ -6,6 +6,11 @@ data, so migrate deliberately** (additive migrations run without asking; for gen
 data-destroying ops, take a backup / dry-run first rather than pausing for sign-off).
 `npm run check` + `npm run build` before pushing; Vercel auto-deploys `master`.
 
+**Design:** the look & feel is the **"Iron & Chalk"** system — see [`docs/design-system.md`](docs/design-system.md).
+Tokens live in `src/app.css`; build all UI from `var(--token)` (never raw hex), numbers get `.num`
+(mono), headings/labels/buttons use the display face, one molten accent per view. Use the shared
+`AppHeader.svelte` for nav. Screenshot changes with the `lift-browser` skill before calling done.
+
 ## Queue the user's "upcoming" workout (agent workflow)
 
 A Claude session can set the user's next workout, which appears in the app as

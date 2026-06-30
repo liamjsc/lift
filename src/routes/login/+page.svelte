@@ -25,7 +25,8 @@
 </svelte:head>
 
 <main>
-	<h1>🏋️ lift</h1>
+	<div class="eyebrow">Strength training</div>
+	<h1 class="brand">🏋 LI<span class="f">F</span>T</h1>
 	<p class="tag">Your workouts, ready to start.</p>
 
 	<button class="discord" onclick={signIn} disabled={loading}>
@@ -48,7 +49,7 @@
 
 <style>
 	:global(body) {
-		background: #0f172a;
+		background: var(--bg);
 	}
 	main {
 		min-height: 100dvh;
@@ -56,18 +57,25 @@
 		flex-direction: column;
 		align-items: center;
 		justify-content: center;
-		gap: 0.5rem;
-		padding: 1.5rem;
-		color: #e2e8f0;
+		gap: 0.4rem;
+		padding: var(--sp-5);
 		text-align: center;
 	}
-	h1 {
-		font-size: 2.75rem;
-		margin: 0;
+	.brand {
+		font-family: var(--font-display);
+		font-weight: 700;
+		text-transform: uppercase;
+		letter-spacing: 0.16em;
+		font-size: 2.6rem;
+		margin: 0.2rem 0 0;
+		color: var(--chalk);
+	}
+	.brand .f {
+		color: var(--molten);
 	}
 	.tag {
-		color: #94a3b8;
-		margin: 0 0 1.5rem;
+		color: var(--chalk-dim);
+		margin: 0 0 var(--sp-5);
 	}
 	.discord {
 		display: inline-flex;
@@ -76,11 +84,14 @@
 		min-height: 56px;
 		padding: 0 1.6rem;
 		border: none;
-		border-radius: 12px;
-		background: #5865f2;
+		border-radius: var(--r-md);
+		background: #5865f2; /* Discord brand blurple — third-party action, kept on-brand */
 		color: #fff;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
 		font-size: 1.05rem;
-		font-weight: 700;
+		font-weight: 600;
 		cursor: pointer;
 	}
 	.discord:active {
@@ -90,7 +101,7 @@
 		opacity: 0.7;
 	}
 	.err {
-		color: #fca5a5;
-		font-size: 0.9rem;
+		color: var(--danger);
+		font-size: var(--text-sm);
 	}
 </style>
