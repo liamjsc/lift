@@ -1,0 +1,203 @@
+import { sql } from 'drizzle-orm';
+import { db } from './db';
+
+/**
+ * Read-only history queries (Phase 5). All scoped to the authenticated `userId`.
+ *
+ * "History" = COMPLETED sessions only (planned/active belong to the active-workout screen).
+ * Volume uses the `set_volume` view so per-hand / bodyweight rules live in one place.
+ */
+
+function requireDb() {
+	if (!db) throw new Error('DATABASE_URL not configured');
+	return db;
+}
+
+/** Brzycki estimated 1RM, capped at 12 reps (the formula degrades past that). */
+export function est1RM(weight: number | null, reps: number | null): number | null {
+	if (weight == null || reps == null || weight <= 0 || reps <= 0) return null;
+	const r = Math.min(reps, 12);
+	return Math.round(weight * (36 / (37 - r)));
+}
+
+export type SessionListItem = {
+	id: string;
+	date: string;
+	title: string | null;
+	exerciseCount: number;
+	setCount: number;
+	volume: number;
+};
+
+/** Reverse-chronological list of completed sessions with rollup counts + volume. */
+export async function listSessions(userId: string): Promise<SessionListItem[]> {
+	const d = requireDb();
+	const res = await d.execute(sql`
+		select ws.id, ws.date, ws.title,
+			(select count(*) from session_exercise se where se.session_id = ws.id) as exercise_count,
+			(select count(*) from set_entry s
+			   join session_exercise se on se.id = s.session_exercise_id
+			   where se.session_id = ws.id) as set_count,
+			(select coalesce(sum(sv.volume), 0) from set_volume sv where sv.session_id = ws.id) as volume
+		from workout_session ws
+		where ws.user_id = ${userId} and ws.status = 'completed'
+		order by ws.date desc, ws.created_at desc
+	`);
+	return (res.rows as Record<string, unknown>[]).map((r) => ({
+		id: r.id as string,
+		date: r.date as string,
+		title: (r.title as string | null) ?? null,
+		exerciseCount: Number(r.exercise_count),
+		setCount: Number(r.set_count),
+		volume: Number(r.volume)
+	}));
+}
+
+export type SessionDetailSet = {
+	weight: string | null;
+	reps: number | null;
+	setType: string;
+};
+export type SessionDetailExercise = {
+	exerciseId: string;
+	name: string;
+	loadType: string;
+	sets: SessionDetailSet[];
+};
+export type SessionDetail = {
+	id: string;
+	date: string;
+	title: string | null;
+	notes: string | null;
+	volume: number;
+	exercises: SessionDetailExercise[];
+};
+
+/** Full detail for one session (ownership-checked). Returns null if not found for the user. */
+export async function getSessionDetail(
+	userId: string,
+	sessionId: string
+): Promise<SessionDetail | null> {
+	const d = requireDb();
+	const head = await d.execute(sql`
+		select ws.id, ws.date, ws.title, ws.notes,
+			(select coalesce(sum(sv.volume), 0) from set_volume sv where sv.session_id = ws.id) as volume
+		from workout_session ws
+		where ws.id = ${sessionId} and ws.user_id = ${userId}
+		limit 1
+	`);
+	const h = (head.rows as Record<string, unknown>[])[0];
+	if (!h) return null;
+
+	const rows = await d.execute(sql`
+		select se.id as se_id, se.order_index as ex_order, e.id as exercise_id, e.name, e.load_type,
+			s.order_index as set_order, s.weight, s.reps, s.set_type
+		from session_exercise se
+		join exercise e on e.id = se.exercise_id
+		left join set_entry s on s.session_exercise_id = se.id
+		where se.session_id = ${sessionId}
+		order by se.order_index asc, s.order_index asc
+	`);
+
+	const exercises: SessionDetailExercise[] = [];
+	let current: { seId: string; ex: SessionDetailExercise } | null = null;
+	for (const r of rows.rows as Record<string, unknown>[]) {
+		const seId = r.se_id as string;
+		if (!current || current.seId !== seId) {
+			current = {
+				seId,
+				ex: {
+					exerciseId: r.exercise_id as string,
+					name: r.name as string,
+					loadType: r.load_type as string,
+					sets: []
+				}
+			};
+			exercises.push(current.ex);
+		}
+		if (r.set_order !== null && r.set_order !== undefined) {
+			current.ex.sets.push({
+				weight: (r.weight as string | null) ?? null,
+				reps: (r.reps as number | null) ?? null,
+				setType: (r.set_type as string) ?? 'working'
+			});
+		}
+	}
+
+	return {
+		id: h.id as string,
+		date: h.date as string,
+		title: (h.title as string | null) ?? null,
+		notes: (h.notes as string | null) ?? null,
+		volume: Number(h.volume),
+		exercises
+	};
+}
+
+export type ExerciseHistorySession = {
+	sessionId: string;
+	date: string;
+	sets: { weight: string | null; reps: number | null }[];
+	topEst1RM: number | null;
+};
+export type ExerciseHistory = {
+	exerciseId: string;
+	name: string;
+	loadType: string;
+	bestEst1RM: number | null;
+	bestSet: { weight: string | null; reps: number | null } | null;
+	sessions: ExerciseHistorySession[];
+};
+
+/** Per-exercise history: chronological past sessions + best set / estimated 1RM. */
+export async function getExerciseHistory(
+	userId: string,
+	exerciseId: string
+): Promise<ExerciseHistory | null> {
+	const d = requireDb();
+	const ex = await d.execute(sql`
+		select id, name, load_type from exercise where id = ${exerciseId} limit 1
+	`);
+	const e = (ex.rows as Record<string, unknown>[])[0];
+	if (!e) return null;
+
+	const rows = await d.execute(sql`
+		select ws.id as session_id, ws.date, s.order_index as set_order, s.weight, s.reps
+		from session_exercise se
+		join workout_session ws on ws.id = se.session_id
+		left join set_entry s on s.session_exercise_id = se.id
+		where se.exercise_id = ${exerciseId} and ws.user_id = ${userId} and ws.status = 'completed'
+		order by ws.date desc, ws.created_at desc, s.order_index asc
+	`);
+
+	const sessions: ExerciseHistorySession[] = [];
+	let bestEst1RM: number | null = null;
+	let bestSet: { weight: string | null; reps: number | null } | null = null;
+	let cur: ExerciseHistorySession | null = null;
+	for (const r of rows.rows as Record<string, unknown>[]) {
+		const sid = r.session_id as string;
+		if (!cur || cur.sessionId !== sid) {
+			cur = { sessionId: sid, date: r.date as string, sets: [], topEst1RM: null };
+			sessions.push(cur);
+		}
+		if (r.set_order === null || r.set_order === undefined) continue;
+		const weight = (r.weight as string | null) ?? null;
+		const reps = (r.reps as number | null) ?? null;
+		cur.sets.push({ weight, reps });
+		const e1 = est1RM(weight == null ? null : Number(weight), reps);
+		if (e1 != null && (cur.topEst1RM == null || e1 > cur.topEst1RM)) cur.topEst1RM = e1;
+		if (e1 != null && (bestEst1RM == null || e1 > bestEst1RM)) {
+			bestEst1RM = e1;
+			bestSet = { weight, reps };
+		}
+	}
+
+	return {
+		exerciseId: e.id as string,
+		name: e.name as string,
+		loadType: e.load_type as string,
+		bestEst1RM,
+		bestSet,
+		sessions
+	};
+}

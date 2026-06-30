@@ -162,7 +162,10 @@
 			<span class="badge">Ready to start · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}</span>
 		{/if}
 	</div>
-	<button class="signout" onclick={signOut} aria-label="sign out" title="Sign out">⏻</button>
+	<div class="navbtns">
+		<a class="histlink" href="/history">History</a>
+		<button class="signout" onclick={signOut} aria-label="sign out" title="Sign out">⏻</button>
+	</div>
 </header>
 
 <main class:resting={restActive} class:hasbar={showActionBar}>
@@ -227,6 +230,26 @@
 		justify-content: space-between;
 		gap: 0.5rem;
 		padding: 1rem 1rem 0.25rem;
+	}
+	.navbtns {
+		flex: none;
+		display: flex;
+		align-items: center;
+		gap: 0.25rem;
+	}
+	.histlink {
+		min-height: 44px;
+		display: inline-flex;
+		align-items: center;
+		padding: 0 0.75rem;
+		border-radius: 10px;
+		color: #2563eb;
+		font-weight: 600;
+		font-size: 0.9rem;
+		text-decoration: none;
+	}
+	.histlink:active {
+		background: #eff6ff;
 	}
 	.signout {
 		flex: none;
