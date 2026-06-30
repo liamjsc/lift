@@ -43,6 +43,59 @@ async function post<T>(payload: Record<string, unknown>): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
+// --- Thin offline floor: a retry queue for set updates (idempotent by setId). -------------
+// Completing/editing a set in a gym dead-zone is the case worth surviving. updateSet is
+// last-write-wins per setId, so retrying is safe; non-idempotent ops (add/remove) are not
+// queued — they surface an error instead.
+type SetPatch = { weight?: string | null; reps?: number | null; completed?: boolean };
+const RETRY_KEY = 'lift.setRetryQueue';
+
+function loadQueue(): Record<string, SetPatch> {
+	if (typeof localStorage === 'undefined') return {};
+	try {
+		return JSON.parse(localStorage.getItem(RETRY_KEY) || '{}');
+	} catch {
+		return {};
+	}
+}
+function saveQueue(q: Record<string, SetPatch>) {
+	if (typeof localStorage !== 'undefined') localStorage.setItem(RETRY_KEY, JSON.stringify(q));
+}
+function enqueue(setId: string, patch: SetPatch) {
+	const q = loadQueue();
+	q[setId] = { ...q[setId], ...patch };
+	saveQueue(q);
+}
+function dequeue(setId: string) {
+	const q = loadQueue();
+	delete q[setId];
+	saveQueue(q);
+}
+
+async function rawUpdateSet(setId: string, patch: SetPatch): Promise<SetRow> {
+	const res = await fetch('/workout/api', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ action: 'updateSet', setId, ...patch })
+	});
+	if (!res.ok) throw new Error((await res.text().catch(() => res.statusText)) || `failed ${res.status}`);
+	return (await res.json()).set as SetRow;
+}
+
+/** Re-send any queued set updates. Stops on the first network failure (still offline). */
+export async function flushRetryQueue(): Promise<void> {
+	if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+	for (const [setId, patch] of Object.entries(loadQueue())) {
+		try {
+			await rawUpdateSet(setId, patch);
+			dequeue(setId);
+		} catch (e) {
+			if (e instanceof TypeError) return; // network down — keep the rest queued
+			dequeue(setId); // permanent (HTTP) error — drop so it can't loop forever
+		}
+	}
+}
+
 export const api = {
 	addExercise: (exerciseId: string) =>
 		post<{ card: ExerciseCard }>({ action: 'addExercise', exerciseId }).then((r) => r.card),
@@ -52,10 +105,26 @@ export const api = {
 		post<{ ok: true }>({ action: 'reorderExercises', orderedIds }),
 	addSet: (sessionExerciseId: string, init?: { weight?: string | null; reps?: number | null }) =>
 		post<{ set: SetRow }>({ action: 'addSet', sessionExerciseId, ...init }).then((r) => r.set),
-	updateSet: (
-		setId: string,
-		patch: { weight?: string | null; reps?: number | null; completed?: boolean }
-	) => post<{ set: SetRow }>({ action: 'updateSet', setId, ...patch }).then((r) => r.set),
+	updateSet: async (setId: string, patch: SetPatch): Promise<SetRow> => {
+		try {
+			const set = await rawUpdateSet(setId, patch);
+			void flushRetryQueue(); // opportunistically drain anything queued earlier
+			return set;
+		} catch (e) {
+			if (e instanceof TypeError) {
+				// Offline: queue for retry and optimistically echo the patch so the UI holds.
+				enqueue(setId, patch);
+				return {
+					id: setId,
+					orderIndex: 0,
+					weight: patch.weight ?? null,
+					reps: patch.reps ?? null,
+					completedAt: patch.completed ? new Date().toISOString() : null
+				};
+			}
+			throw e;
+		}
+	},
 	deleteSet: (setId: string) => post<{ ok: true }>({ action: 'deleteSet', setId }),
 	startWorkout: () => post<{ ok: true }>({ action: 'startWorkout' }),
 	finishWorkout: () => post<{ ok: true }>({ action: 'finishWorkout' }),
@@ -83,4 +152,10 @@ export function displayWeight(w: string | null): string {
 	if (w == null) return '';
 	const n = Number(w);
 	return Number.isNaN(n) ? w : String(n);
+}
+
+// Flush queued set updates when connectivity returns (and once on load).
+if (typeof window !== 'undefined') {
+	window.addEventListener('online', () => void flushRetryQueue());
+	void flushRetryQueue();
 }

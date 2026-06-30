@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <rect width="512" height="512" fill="#0f172a"/>
+  <!-- barbell, kept within the central maskable safe zone -->
+  <g fill="#e2e8f0">
+    <rect x="176" y="240" width="160" height="32" rx="12"/>
+  </g>
+  <g fill="#3b82f6">
+    <!-- left plates -->
+    <rect x="156" y="196" width="26" height="120" rx="9"/>
+    <rect x="124" y="216" width="24" height="80" rx="8"/>
+    <!-- right plates -->
+    <rect x="330" y="196" width="26" height="120" rx="9"/>
+    <rect x="364" y="216" width="24" height="80" rx="8"/>
+  </g>
+</svg>
