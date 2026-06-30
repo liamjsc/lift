@@ -163,6 +163,7 @@
 		{/if}
 	</div>
 	<div class="navbtns">
+		<a class="histlink" href="/">Home</a>
 		<a class="histlink" href="/history">History</a>
 		<button class="signout" onclick={signOut} aria-label="sign out" title="Sign out">⏻</button>
 	</div>

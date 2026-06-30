@@ -20,8 +20,9 @@
 </svelte:head>
 
 <header class="top">
-	<a class="back" href="/workout" aria-label="back to workout">‹</a>
+	<a class="back" href="/" aria-label="back to home">‹</a>
 	<h1>History</h1>
+	<a class="homelink" href="/workout">Workout</a>
 	<span class="count">{data.sessions.length}</span>
 </header>
 
@@ -80,10 +81,23 @@
 		font-size: 1.4rem;
 		color: #0f172a;
 	}
+	.homelink {
+		padding: 0.3rem 0.6rem;
+		min-height: 36px;
+		display: inline-flex;
+		align-items: center;
+		border-radius: 8px;
+		color: #2563eb;
+		font-weight: 600;
+		font-size: 0.85rem;
+		text-decoration: none;
+	}
 	.count {
 		color: #94a3b8;
 		font-weight: 700;
 		font-variant-numeric: tabular-nums;
+		min-width: 1.2rem;
+		text-align: right;
 	}
 	main {
 		max-width: 32rem;
