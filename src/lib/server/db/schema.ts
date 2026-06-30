@@ -10,7 +10,8 @@ import {
 	date,
 	timestamp,
 	uniqueIndex,
-	index
+	index,
+	primaryKey
 } from 'drizzle-orm/pg-core';
 
 /**
@@ -222,4 +223,24 @@ export const setEntry = pgTable(
 		completedAt: timestamp('completed_at', { withTimezone: true })
 	},
 	(t) => [index('set_entry_se_idx').on(t.sessionExerciseId)]
+);
+
+/**
+ * Per-user weekly working-set targets per Big-6 muscle group (the dashboard rings' goal line).
+ * Owned by the fitness brain (the coaching agent sets them from the current program/phase via
+ * POST /api/goals); `getGoals` reads this and falls back to in-app defaults per group, so a row
+ * only exists for a group the user/agent has explicitly set. `muscle_group` ∈ the Big-6 names
+ * (Chest, Back, Shoulders, Arms, Legs, Core). PK keeps it one target per (user, group).
+ */
+export const goal = pgTable(
+	'goal',
+	{
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		muscleGroup: text('muscle_group').notNull(),
+		weeklySetTarget: integer('weekly_set_target').notNull(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.muscleGroup] })]
 );

@@ -1,5 +1,6 @@
-import { sql } from 'drizzle-orm';
+import { sql, eq } from 'drizzle-orm';
 import { db } from './db';
+import { goal } from './db/schema';
 import { todayString } from './workout';
 
 /**
@@ -35,8 +36,8 @@ const BIG6_CASE = sql`case
 	else null end`;
 
 // Default weekly set targets per Big-6 group (groups aggregate several muscles, so they differ).
-// Punted for now; the fitness brain will manage these via a goal table + POST /api/goals later.
-const DEFAULT_TARGETS: Record<MuscleGroup, number> = {
+// Used per-group until the fitness brain sets an explicit target via POST /api/goals.
+export const DEFAULT_TARGETS: Record<MuscleGroup, number> = {
 	Chest: 12,
 	Back: 16,
 	Shoulders: 12,
@@ -45,9 +46,84 @@ const DEFAULT_TARGETS: Record<MuscleGroup, number> = {
 	Core: 10
 };
 
-/** Per-user weekly set targets. Returns defaults until goals are explicitly set. */
-export function getGoals(_userId: string): Record<MuscleGroup, number> {
-	return DEFAULT_TARGETS;
+const BIG6_SET = new Set<string>(BIG6);
+export function isBig6(g: string): g is MuscleGroup {
+	return BIG6_SET.has(g);
+}
+
+/**
+ * Per-user weekly set targets, defaults merged with any explicitly-set rows from the `goal`
+ * table. Every Big-6 group is always present (a group with no row falls back to its default).
+ */
+export async function getGoals(userId: string): Promise<Record<MuscleGroup, number>> {
+	const d = requireDb();
+	const targets = { ...DEFAULT_TARGETS };
+	const rows = await d
+		.select({ group: goal.muscleGroup, target: goal.weeklySetTarget })
+		.from(goal)
+		.where(eq(goal.userId, userId));
+	for (const r of rows) {
+		if (isBig6(r.group)) targets[r.group] = r.target;
+	}
+	return targets;
+}
+
+/**
+ * Upsert explicit weekly set targets for one or more Big-6 groups (the fitness brain owns these).
+ * Only the provided groups are written; the rest keep falling back to defaults via getGoals.
+ * Returns the full merged target set so the caller can echo current state.
+ */
+export async function setGoals(
+	userId: string,
+	goals: Partial<Record<MuscleGroup, number>>
+): Promise<Record<MuscleGroup, number>> {
+	const d = requireDb();
+	const entries = Object.entries(goals) as [MuscleGroup, number][];
+	if (entries.length > 0) {
+		await d
+			.insert(goal)
+			.values(
+				entries.map(([muscleGroup, weeklySetTarget]) => ({ userId, muscleGroup, weeklySetTarget }))
+			)
+			.onConflictDoUpdate({
+				target: [goal.userId, goal.muscleGroup],
+				set: { weeklySetTarget: sql`excluded.weekly_set_target`, updatedAt: sql`now()` }
+			});
+	}
+	return getGoals(userId);
+}
+
+/**
+ * Validate an agent-supplied goals body into a partial Big-6 → positive-int map. Mirrors
+ * validateUpcomingSpec: we force the caller to our shape and return precise field-level
+ * problems (→ 400) rather than guessing. Shape: `{ "goals": { "Chest": 14, "Back": 18 } }`.
+ */
+export function validateGoalsInput(
+	body: unknown
+): { goals: Partial<Record<MuscleGroup, number>> } | { problems: string[] } {
+	const problems: string[] = [];
+	if (body == null || typeof body !== 'object') return { problems: ['body must be a JSON object'] };
+	const raw = (body as Record<string, unknown>).goals;
+	if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) {
+		return { problems: ['"goals" must be an object mapping Big-6 group → weekly set target'] };
+	}
+	const goals: Partial<Record<MuscleGroup, number>> = {};
+	for (const [group, value] of Object.entries(raw)) {
+		if (!isBig6(group)) {
+			problems.push(`"${group}" is not a Big-6 group — use one of: ${BIG6.join(', ')}`);
+			continue;
+		}
+		if (!Number.isInteger(value) || (value as number) <= 0) {
+			problems.push(`goals.${group} must be a positive integer (weekly set target)`);
+			continue;
+		}
+		goals[group] = value as number;
+	}
+	if (Object.keys(goals).length === 0 && !problems.length) {
+		problems.push('"goals" is empty — provide at least one Big-6 group target');
+	}
+	if (problems.length) return { problems };
+	return { goals };
 }
 
 export type Ring = { group: MuscleGroup; sets: number; target: number; pct: number };
@@ -106,7 +182,7 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
 	for (const g of BIG6) byGroup.set(g, new Map());
 	for (const r of data) byGroup.get(r.grp)?.set(r.wk, r);
 
-	const goals = getGoals(userId);
+	const goals = await getGoals(userId);
 	const rings: Ring[] = BIG6.map((g) => {
 		const sets = byGroup.get(g)?.get(weekStart)?.sets ?? 0;
 		const target = goals[g];

@@ -79,3 +79,9 @@ Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
    - `GET /api/workouts` — current upcoming, or `{ "upcoming": null }`.
    - `DELETE /api/workouts` — clear it.
    - `GET /api/exercises?q=` — search the catalog.
+   - `GET /api/goals` — current weekly set targets per Big-6 muscle group (the dashboard rings'
+     goal line), defaults merged → `{ "goals": { "Chest": 12, "Back": 16, … } }`.
+   - `POST /api/goals` — set targets from the current program: body
+     `{ "goals": { "Chest": 14, "Back": 18 } }` (any subset of the Big-6: Chest, Back, Shoulders,
+     Arms, Legs, Core; each a positive integer of working sets/week). Returns the merged `{ goals }`.
+     Bad group names or non-positive values → 400 `invalid_goals` `{ problems[] }`.

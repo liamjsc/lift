@@ -2,8 +2,9 @@
 
 Mobile-first PWA for tracking strength workouts. SvelteKit (TS/runes) + Drizzle/Neon Postgres +
 Better Auth (Discord) on Vercel. Single live Neon DB (no dev/prod split) — **changes hit real
-data; confirm before destructive DB ops.** `npm run check` + `npm run build` before pushing;
-Vercel auto-deploys `master`.
+data, so migrate deliberately** (additive migrations run without asking; for genuinely
+data-destroying ops, take a backup / dry-run first rather than pausing for sign-off).
+`npm run check` + `npm run build` before pushing; Vercel auto-deploys `master`.
 
 ## Queue the user's "upcoming" workout (agent workflow)
 
