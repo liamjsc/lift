@@ -1,11 +1,11 @@
 import { betterAuth } from 'better-auth';
-import { bearer } from 'better-auth/plugins';
+import { bearer, deviceAuthorization } from 'better-auth/plugins';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { sveltekitCookies } from 'better-auth/svelte-kit';
 import { getRequestEvent } from '$app/server';
 import { env } from '$env/dynamic/private';
 import { db } from './db';
-import { account, session, user, verification } from './db/schema';
+import { account, deviceCode, session, user, verification } from './db/schema';
 
 /**
  * Better Auth (Phase 4b) — Discord OAuth, self-hosted on Neon via the Drizzle adapter.
@@ -24,7 +24,7 @@ export const auth = betterAuth({
 	secret: env.BETTER_AUTH_SECRET,
 	database: drizzleAdapter(db, {
 		provider: 'pg',
-		schema: { user, session, account, verification }
+		schema: { user, session, account, verification, deviceCode }
 	}),
 	socialProviders: {
 		discord: {
@@ -39,9 +39,19 @@ export const auth = betterAuth({
 		// Our uuid columns use defaultRandom(); let the DB mint ids instead of Better Auth.
 		database: { generateId: false }
 	},
-	// `bearer` lets an agent authenticate with `Authorization: Bearer <session token>` instead
-	// of a cookie (Phase 4c). `sveltekitCookies` MUST stay last.
-	plugins: [bearer(), sveltekitCookies(getRequestEvent)]
+	// Phase 4c agent pairing: `deviceAuthorization` implements the RFC 8628 device grant
+	// (CLI → browser approval → CLI polls for a session token). `bearer` lets that token
+	// authenticate API calls. `sveltekitCookies` MUST stay last.
+	plugins: [
+		deviceAuthorization({
+			expiresIn: '15m',
+			interval: '5s',
+			// CLI opens this (+ ?user_code=…) in the browser to approve.
+			verificationUri: `${env.BETTER_AUTH_URL}/device`
+		}),
+		bearer(),
+		sveltekitCookies(getRequestEvent)
+	]
 });
 
 export type Auth = typeof auth;

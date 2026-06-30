@@ -111,6 +111,20 @@ export const verification = pgTable('verification', {
 	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 });
 
+/** Device Authorization Grant state (Phase 4c). Field names match Better Auth's plugin model. */
+export const deviceCode = pgTable('device_code', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	deviceCode: text('device_code').notNull(),
+	userCode: text('user_code').notNull(),
+	userId: uuid('user_id').references(() => user.id, { onDelete: 'cascade' }),
+	expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+	status: text('status').notNull(),
+	lastPolledAt: timestamp('last_polled_at', { withTimezone: true }),
+	pollingInterval: integer('polling_interval'),
+	clientId: text('client_id'),
+	scope: text('scope')
+});
+
 /** Canonical exercise catalog. Seeded from free-exercise-db + vault movements. */
 export const exercise = pgTable(
 	'exercise',
