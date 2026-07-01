@@ -306,6 +306,96 @@ export async function getWorkoutSummary(
 	};
 }
 
+// ----- Agent review feed (the nightly coaching loop reads this) -----------------------------
+
+export type ReviewSet = {
+	weight: string | null;
+	reps: number | null;
+	targetWeight: string | null;
+	targetReps: number | null;
+	completed: boolean;
+};
+export type ReviewExercise = { exerciseId: string; name: string; loadType: string; sets: ReviewSet[] };
+export type ReviewSession = {
+	id: string;
+	date: string;
+	title: string | null;
+	source: string;
+	templateId: string | null;
+	exercises: ReviewExercise[];
+};
+
+/**
+ * Recent COMPLETED sessions with per-set **actuals AND the prescription target** (+ template link),
+ * so the coaching agent can compare what the user did to what the template asked and decide nudges.
+ * Most recent first; optional `since` (YYYY-MM-DD) to fetch only new sessions since the last review.
+ */
+export async function getReviewSessions(
+	userId: string,
+	opts: { limit?: number; since?: string } = {}
+): Promise<ReviewSession[]> {
+	const d = requireDb();
+	const limit = Math.min(50, Math.max(1, opts.limit ?? 10));
+	const heads = await d.execute(sql`
+		select id, date, title, source, template_id
+		from workout_session
+		where user_id = ${userId} and status = 'completed'
+			${opts.since ? sql`and date >= ${opts.since}` : sql``}
+		order by date desc, created_at desc
+		limit ${limit}
+	`);
+	const headRows = heads.rows as Record<string, unknown>[];
+	if (!headRows.length) return [];
+	const ids = headRows.map((r) => r.id as string);
+	const rows = await d.execute(sql`
+		select ws.id as session_id, se.id as se_id, e.id as exercise_id, e.name, e.load_type,
+			s.order_index as set_order, s.weight, s.reps, s.target_weight, s.target_reps, s.completed_at
+		from workout_session ws
+		join session_exercise se on se.session_id = ws.id
+		join exercise e on e.id = se.exercise_id
+		left join set_entry s on s.session_exercise_id = se.id
+		where ws.id in ${ids}
+		order by se.order_index asc, s.order_index asc
+	`);
+	const exBySession = new Map<string, { seId: string; ex: ReviewExercise }[]>();
+	for (const r of rows.rows as Record<string, unknown>[]) {
+		const sid = r.session_id as string;
+		const seId = r.se_id as string;
+		let list = exBySession.get(sid);
+		if (!list) exBySession.set(sid, (list = []));
+		let cur = list.find((x) => x.seId === seId);
+		if (!cur) {
+			cur = {
+				seId,
+				ex: {
+					exerciseId: r.exercise_id as string,
+					name: r.name as string,
+					loadType: r.load_type as string,
+					sets: []
+				}
+			};
+			list.push(cur);
+		}
+		if (r.set_order !== null && r.set_order !== undefined) {
+			cur.ex.sets.push({
+				weight: (r.weight as string | null) ?? null,
+				reps: (r.reps as number | null) ?? null,
+				targetWeight: (r.target_weight as string | null) ?? null,
+				targetReps: (r.target_reps as number | null) ?? null,
+				completed: r.completed_at != null
+			});
+		}
+	}
+	return headRows.map((h) => ({
+		id: h.id as string,
+		date: h.date as string,
+		title: (h.title as string | null) ?? null,
+		source: h.source as string,
+		templateId: (h.template_id as string | null) ?? null,
+		exercises: (exBySession.get(h.id as string) ?? []).map((x) => x.ex)
+	}));
+}
+
 export type ExerciseHistorySession = {
 	sessionId: string;
 	date: string;

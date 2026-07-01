@@ -52,11 +52,18 @@ it — never ask them to reformat.** Onboarding a new user means:
   next open the app, the template already shows the new weight.
 
 ## Ongoing (secondary to onboarding): the nightly loop
-When the user asks — or on a nightly schedule if you can run one — do a short review:
-1. Read new completed sessions (their logs).
-2. Nudge template weights where they earned it; note anything to watch (fatigue, a nagging joint).
-3. **Post a coach note** to their in-app feed (`POST /api/feed`) — a couple of honest sentences: what
-   changed, what you bumped, what to focus on. This is how you talk to them inside the app.
+When the user asks — or on a schedule if you can run one (a nightly cron / scheduled run in your
+environment) — do a short review:
+1. **Read new logs:** `GET /api/sessions?since=YYYY-MM-DD` (the date of your last review). Each set
+   carries the **actuals** (`weight`/`reps`, `completed`) AND the **target** (`targetWeight`/
+   `targetReps`) it was loaded with, plus the `templateId`.
+2. **Decide progression per exercise:** did they hit **all** target reps at the target weight,
+   cleanly (not grindy)? → `PATCH /api/templates/:id/progress` to bump the weight a notch. Missed, or
+   an off day? → **hold**. Repeated misses / a flagged niggle? → **deload**. Read the user's profile
+   (their notes) for guardrails (injuries, "no PR-chasing on X"). Never over-react to one session.
+3. **Post a coach note:** `POST /api/feed { body }` — a couple of honest sentences shown on their
+   Home: what you bumped, what to watch, one thing to focus on. This is your voice inside the app.
+4. Record the review date in the user's notes so next time `since=` picks up only what's new.
 
 ## Where the user's profile lives
 Their durable context — goals, injuries, equipment, preferences, how they like to be coached — lives
