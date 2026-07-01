@@ -145,6 +145,20 @@
 		}
 	}
 
+	// Load a Workout Template from the active regimen into the upcoming session, then refresh.
+	let loadingTemplate = $state<string | null>(null);
+	async function loadTemplate(id: string) {
+		loadingTemplate = id;
+		try {
+			const r = await fetch(`/api/templates/${id}/load`, { method: 'POST' });
+			if (!r.ok) throw new Error('could not load workout');
+			location.reload();
+		} catch (e) {
+			fail(e);
+			loadingTemplate = null;
+		}
+	}
+
 	let eyebrow = $derived(status === 'planned' ? 'Upcoming workout' : "Today's workout");
 	let heading = $derived(
 		status === 'planned' ? (title ?? 'Planned workout') : (title ?? dateLabel)
@@ -169,10 +183,30 @@
 
 <main class:resting={restActive} class:hasbar={showActionBar}>
 	{#if exercises.length === 0}
+		{#if data.regimen && data.regimen.templates.length}
+			<section class="picklist">
+				<div class="eyebrow">{data.regimen.name}</div>
+				<h2 class="section-title">Pick today’s workout</h2>
+				<div class="tmpls">
+					{#each data.regimen.templates as t (t.id)}
+						<button class="tmpl" onclick={() => loadTemplate(t.id)} disabled={loadingTemplate !== null}>
+							<span class="tmain">
+								<span class="tname">{t.name}</span>
+								<span class="tmeta num">{t.exercises.length} exercise{t.exercises.length === 1 ? '' : 's'}</span>
+							</span>
+							<span class="tload">{loadingTemplate === t.id ? 'Loading…' : 'Load ▸'}</span>
+						</button>
+					{/each}
+				</div>
+			</section>
+		{/if}
 		<div class="empty">
-			<p>No workout queued.</p>
-			<p class="sub">Add an exercise to start, or ask your agent to plan one.</p>
-			<button class="primary" onclick={() => (sheetOpen = true)}>+ Add your first exercise</button>
+			<p class="sub">
+				{data.regimen && data.regimen.templates.length
+					? 'Or start from scratch —'
+					: 'No workout queued. Ask your agent to set up your regimen, or'} add an exercise:
+			</p>
+			<button class="primary" onclick={() => (sheetOpen = true)}>+ Add an exercise</button>
 		</div>
 	{:else}
 		<div class="cards">
@@ -291,6 +325,65 @@
 		font-size: var(--text-sm);
 		color: var(--chalk-faint);
 		margin-top: -0.25rem;
+	}
+	.picklist {
+		margin-bottom: var(--sp-4);
+	}
+	.picklist .section-title {
+		margin: 0.15rem 0 var(--sp-3);
+	}
+	.tmpls {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-2);
+	}
+	.tmpl {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+		width: 100%;
+		text-align: left;
+		padding: 0.9rem 1rem;
+		min-height: 64px;
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-md);
+		cursor: pointer;
+		color: inherit;
+	}
+	.tmpl:active {
+		background: var(--surface-2);
+	}
+	.tmpl:disabled {
+		opacity: 0.6;
+	}
+	.tmain {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.tname {
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.03em;
+		font-weight: 600;
+		font-size: var(--text-base);
+		color: var(--chalk);
+	}
+	.tmeta {
+		font-size: var(--text-xs);
+		color: var(--chalk-dim);
+	}
+	.tload {
+		margin-left: auto;
+		flex: none;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		font-size: var(--text-sm);
+		font-weight: 700;
+		color: var(--molten);
 	}
 	.actionbar {
 		position: fixed;
