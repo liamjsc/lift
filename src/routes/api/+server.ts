@@ -11,6 +11,7 @@ export const GET: RequestHandler = async ({ url }) => {
 		name: 'lift',
 		description: "Queue a user's upcoming strength workout. They open the app and tap Start.",
 		docs: `${base}/llms.txt`,
+		skill: `${base}/skill.md`, // installable copilot skill (durable role; reads /llms.txt for the live API)
 		auth: {
 			scheme: 'OAuth 2.0 Device Authorization Grant (RFC 8628), then Bearer token',
 			how: 'A headless agent cannot do an interactive redirect. Use the device flow: POST /api/auth/device/code → give the user the verification_uri_complete LINK to open (the code is embedded; they just sign in and click Approve — relay the link since you may run on a different machine) → poll POST /api/auth/device/token until it returns access_token. Send that token as `Authorization: Bearer <access_token>` on the endpoints below. The reference CLI scripts/lift-agent.mjs implements this (`link`).',

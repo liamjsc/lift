@@ -11,22 +11,15 @@
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
 
-	// Onboarding: the copy-paste prompt a new user hands their fitness agent to import old workouts.
+	// Onboarding: install the copilot skill into the user's own Claude, then let it set lift up.
 	let origin = $derived($page.url.origin);
-	let importPrompt = $derived(
-		`Import my past workouts into lift, my strength-training app at ${origin}.
-
-1. Read ${origin}/llms.txt — it explains how to pair (one-time device login) and the exact import format.
-2. Collect my workout history from wherever it lives: this conversation/project, a Strong or Hevy CSV export, Apple Health, a spreadsheet, or notes I paste.
-3. Convert each past workout to lift's import schema (weights in pounds; bodyweight moves omit "weight"):
-   {"workouts":[{"date":"YYYY-MM-DD","title":"optional","exercises":[{"name":"Bench press","sets":[{"weight":135,"reps":8},{"weight":135,"reps":8}]}]}]}
-4. Resolve every exercise name against the catalog (GET ${origin}/api/exercises?q=...); fix any that don't match before sending.
-5. POST the batch to ${origin}/api/import (up to 500 workouts per call). Show me a summary before uploading.`
+	let installCmd = $derived(
+		`mkdir -p ~/.claude/skills/lift-copilot && curl -s ${origin}/skill.md -o ~/.claude/skills/lift-copilot/SKILL.md`
 	);
 	let copied = $state(false);
-	async function copyPrompt() {
+	async function copyInstall() {
 		try {
-			await navigator.clipboard.writeText(importPrompt);
+			await navigator.clipboard.writeText(installCmd);
 			copied = true;
 			setTimeout(() => (copied = false), 2000);
 		} catch {
@@ -61,21 +54,22 @@
 	{#if !data.hasHistory}
 		<section class="card onboard">
 			<div class="eyebrow">Get started</div>
-			<h2 class="ob-title">Bring your history with you</h2>
+			<h2 class="ob-title">Set up your lift copilot</h2>
 			<p class="ob-body">
-				Already track your lifts somewhere? Have your fitness agent — or any Claude session —
-				import them. Paste this:
+				lift is driven by an agent that plans and progresses your training. Install the copilot
+				skill into your Claude:
 			</p>
-			<pre class="prompt">{importPrompt}</pre>
+			<pre class="prompt">{installCmd}</pre>
 			<div class="ob-actions">
-				<button class="btn btn--primary" onclick={copyPrompt}>
-					{copied ? 'Copied ✓' : 'Copy prompt'}
+				<button class="btn btn--primary" onclick={copyInstall}>
+					{copied ? 'Copied ✓' : 'Copy install'}
 				</button>
-				<a class="ob-link" href="{origin}/llms.txt" target="_blank" rel="noopener">API guide →</a>
+				<a class="ob-link" href="{origin}/skill.md" target="_blank" rel="noopener">View skill →</a>
 			</div>
 			<p class="ob-note muted">
-				Works from wherever your logs live — a Strong/Hevy export, a spreadsheet, Apple Health, or
-				notes you paste. Your agent handles the login and reformatting; you just review and confirm.
+				Then just tell it: <em>“set up my workouts in lift.”</em> It pairs with your account, pulls in
+				your existing routine and history (from a Strong/Hevy export, a spreadsheet, notes — whatever
+				you have), builds your regimen, and keeps it progressing — posting notes here in your Coach feed.
 			</p>
 		</section>
 	{/if}
