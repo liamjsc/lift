@@ -325,6 +325,19 @@ export async function createTemplate(userId: string, spec: TemplateSpec): Promis
 	}
 	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
 
+	// Position at the end of the regimen unless an explicit orderIndex is given, so a template's
+	// place in the sequence is stable (not creation-order roulette).
+	let orderIndex = spec.orderIndex;
+	if (orderIndex === undefined) {
+		const last = await d
+			.select({ o: workoutTemplate.orderIndex })
+			.from(workoutTemplate)
+			.where(eq(workoutTemplate.regimenId, spec.regimenId))
+			.orderBy(desc(workoutTemplate.orderIndex))
+			.limit(1);
+		orderIndex = last.length ? last[0].o + 1 : 0;
+	}
+
 	const [tmpl] = await d
 		.insert(workoutTemplate)
 		.values({
@@ -332,7 +345,7 @@ export async function createTemplate(userId: string, spec: TemplateSpec): Promis
 			regimenId: spec.regimenId,
 			name: spec.name,
 			notes: spec.notes ?? null,
-			orderIndex: spec.orderIndex ?? 0
+			orderIndex
 		})
 		.returning({ id: workoutTemplate.id });
 
@@ -357,6 +370,34 @@ export async function deleteTemplate(userId: string, templateId: string): Promis
 		.where(and(eq(workoutTemplate.id, templateId), eq(workoutTemplate.userId, userId)))
 		.returning({ id: workoutTemplate.id });
 	return del.length > 0;
+}
+
+/** Set the order of a regimen's templates. `orderedIds` = template ids in the desired sequence. */
+export async function reorderTemplates(
+	userId: string,
+	regimenId: string,
+	orderedIds: string[]
+): Promise<boolean> {
+	const d = requireDb();
+	const [reg] = await d
+		.select({ id: regimen.id })
+		.from(regimen)
+		.where(and(eq(regimen.id, regimenId), eq(regimen.userId, userId)))
+		.limit(1);
+	if (!reg) return false;
+	for (let i = 0; i < orderedIds.length; i++) {
+		await d
+			.update(workoutTemplate)
+			.set({ orderIndex: i, updatedAt: new Date() })
+			.where(
+				and(
+					eq(workoutTemplate.id, orderedIds[i]),
+					eq(workoutTemplate.regimenId, regimenId),
+					eq(workoutTemplate.userId, userId)
+				)
+			);
+	}
+	return true;
 }
 
 /**

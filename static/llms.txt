@@ -151,6 +151,7 @@ Endpoints (Bearer-authed):
   `{ regimenId, name, exercises:[ { name, sets, reps?, weight?, supersetGroup? } ] }`. Names resolve
   via the catalog+aliases (422 `unresolved_exercises` on a miss). Malformed → 400 `invalid_template`.
 - `GET /api/templates/:id` · `DELETE /api/templates/:id` (structural edits = delete + recreate).
+- `POST /api/regimens/:id/reorder` — set the template sequence: `{ templateIds: [id, …] }` in order.
 - `PATCH /api/templates/:id/progress` — **nudge**: `{ exercises:[ { name, weight?, reps?, sets? } ] }`.
   Only provided fields change; bumps the template `version`. Returns the updated template.
 - `POST /api/templates/:id/load` — load into the upcoming workout (app also does this on "Load").

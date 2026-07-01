@@ -43,6 +43,7 @@ export const GET: RequestHandler = async ({ url }) => {
 			getTemplate: { method: 'GET', path: '/api/templates/:id', auth: 'bearer' },
 			deleteTemplate: { method: 'DELETE', path: '/api/templates/:id', auth: 'bearer' },
 			nudgeTemplate: { method: 'PATCH', path: '/api/templates/:id/progress', auth: 'bearer' },
+			reorderTemplates: { method: 'POST', path: '/api/regimens/:id/reorder', auth: 'bearer' },
 			loadTemplate: { method: 'POST', path: '/api/templates/:id/load', auth: 'bearer' },
 			reviewSessions: { method: 'GET', path: '/api/sessions?since=&limit=', auth: 'bearer' }
 		},

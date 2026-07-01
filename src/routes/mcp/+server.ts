@@ -22,6 +22,7 @@ import {
 	validateTemplateSpec,
 	deleteTemplate,
 	nudgeTemplate,
+	reorderTemplates,
 	loadTemplate
 } from '$lib/server/templates';
 import { getGoals, setGoals, validateGoalsInput } from '$lib/server/dashboard';
@@ -285,6 +286,15 @@ const mcpHandler = createMcpHandler(
 					args.exercises as { name: string; weight?: number | null; reps?: number | null; sets?: number }[]
 				);
 				return t ? ok({ template: t }) : fail({ error: 'template_not_found' });
+			}
+		);
+		server.tool(
+			'reorder_templates',
+			"Set the order of a regimen's templates (their sequence, e.g. Day A, B, C). Pass templateIds in the desired order.",
+			{ regimenId: z.string(), templateIds: z.array(z.string()) },
+			async (args, extra) => {
+				const done = await reorderTemplates(uid(extra), args.regimenId as string, args.templateIds as string[]);
+				return done ? ok({ ok: true }) : fail({ error: 'regimen_not_found' });
 			}
 		);
 		server.tool(
