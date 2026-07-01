@@ -45,6 +45,8 @@
 	{#if error}
 		<p class="err">{error}</p>
 	{/if}
+
+	<a class="connect-link" href="/connect">Using lift with Claude? →</a>
 </main>
 
 <style>
@@ -103,5 +105,18 @@
 	.err {
 		color: var(--danger);
 		font-size: var(--text-sm);
+	}
+	.connect-link {
+		margin-top: var(--sp-5);
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--chalk-dim);
+		text-decoration: none;
+	}
+	.connect-link:active {
+		color: var(--molten);
 	}
 </style>

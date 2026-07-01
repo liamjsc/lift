@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { page } from '$app/stores';
 	import MuscleRing from '$lib/components/MuscleRing.svelte';
 	import Sparkbars from '$lib/components/Sparkbars.svelte';
 
@@ -10,22 +9,6 @@
 	const hue = (group: string) => `var(--muscle-${group.toLowerCase()})`;
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
-
-	// Onboarding: install the copilot skill into the user's own Claude, then let it set lift up.
-	let origin = $derived($page.url.origin);
-	let installCmd = $derived(
-		`mkdir -p ~/.claude/skills/lift-copilot && curl -s ${origin}/skill.md -o ~/.claude/skills/lift-copilot/SKILL.md`
-	);
-	let copied = $state(false);
-	async function copyInstall() {
-		try {
-			await navigator.clipboard.writeText(installCmd);
-			copied = true;
-			setTimeout(() => (copied = false), 2000);
-		} catch {
-			copied = false;
-		}
-	}
 
 	function fmtWhen(iso: string): string {
 		const d = new Date(iso);
@@ -54,22 +37,15 @@
 	{#if !data.hasHistory}
 		<section class="card onboard">
 			<div class="eyebrow">Get started</div>
-			<h2 class="ob-title">Set up your lift copilot</h2>
+			<h2 class="ob-title">Set up your training with Claude</h2>
 			<p class="ob-body">
-				lift is driven by an agent that plans and progresses your training. Install the copilot
-				skill into your Claude:
+				lift is driven by your Claude — it imports your history, builds your plan, and keeps it
+				progressing. Connect it once and tell it what you want:
 			</p>
-			<pre class="prompt">{installCmd}</pre>
-			<div class="ob-actions">
-				<button class="btn btn--primary" onclick={copyInstall}>
-					{copied ? 'Copied ✓' : 'Copy install'}
-				</button>
-				<a class="ob-link" href="{origin}/skill.md" target="_blank" rel="noopener">View skill →</a>
-			</div>
+			<a class="btn btn--primary btn--block" href="/connect">How to connect →</a>
 			<p class="ob-note muted">
-				Then just tell it: <em>“set up my workouts in lift.”</em> It pairs with your account, pulls in
-				your existing routine and history (from a Strong/Hevy export, a spreadsheet, notes — whatever
-				you have), builds your regimen, and keeps it progressing — posting notes here in your Coach feed.
+				Two minutes: add the lift connector in Claude, sign in, then say <em>“set up my workouts in
+				lift.”</em> It does the rest — no forms, no reformatting.
 			</p>
 		</section>
 	{/if}
@@ -150,36 +126,6 @@
 		margin: 0 0 var(--sp-3);
 		font-size: var(--text-sm);
 		color: var(--chalk-dim);
-	}
-	.prompt {
-		margin: 0;
-		padding: var(--sp-3);
-		background: var(--surface-2);
-		border: var(--border);
-		border-radius: var(--r-sm);
-		font-family: var(--font-mono);
-		font-size: 0.72rem;
-		line-height: 1.5;
-		color: var(--chalk);
-		white-space: pre-wrap;
-		word-break: break-word;
-		max-height: 14rem;
-		overflow-y: auto;
-	}
-	.ob-actions {
-		display: flex;
-		align-items: center;
-		gap: var(--sp-3);
-		margin-top: var(--sp-3);
-	}
-	.ob-link {
-		font-family: var(--font-display);
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
-		font-size: var(--text-sm);
-		font-weight: 600;
-		color: var(--molten);
-		text-decoration: none;
 	}
 	.ob-note {
 		margin: var(--sp-3) 0 0;
