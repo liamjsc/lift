@@ -61,9 +61,11 @@ environment) — do a short review:
    cleanly (not grindy)? → `PATCH /api/templates/:id/progress` to bump the weight a notch. Missed, or
    an off day? → **hold**. Repeated misses / a flagged niggle? → **deload**. Read the user's profile
    (their notes) for guardrails (injuries, "no PR-chasing on X"). Never over-react to one session.
-3. **Post a coach note:** `POST /api/feed { body }` — a couple of honest sentences shown on their
-   Home: what you bumped, what to watch, one thing to focus on. This is your voice inside the app.
-4. Record the review date in the user's notes so next time `since=` picks up only what's new.
+3. Record the review date in the user's notes so next time `since=` picks up only what's new. Talk to
+   the user directly (in chat) about what you changed and why.
+
+> Note: in-app **coach notes are on hold** for now — do **not** post to `/api/feed`. (The feed
+> plumbing exists; we'll revisit surfacing coach notes there later.)
 
 ## Where the user's profile lives
 Their durable context — goals, injuries, equipment, preferences, how they like to be coached — lives
@@ -74,4 +76,4 @@ coach. lift stores only what's needed to run workouts (+ anything they choose to
 - Translate for the user; never make them conform to a schema.
 - One molten decision at a time: the app shows the current baseline; you move it deliberately.
 - Weights are pounds. Resolve every exercise name before sending (unknown → 422 with suggestions).
-- Be honest and specific in coach notes; celebrate real PRs, flag real risks.
+- Be honest and specific with the user; celebrate real PRs, flag real risks.
