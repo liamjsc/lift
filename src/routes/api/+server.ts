@@ -44,8 +44,6 @@ export const GET: RequestHandler = async ({ url }) => {
 			deleteTemplate: { method: 'DELETE', path: '/api/templates/:id', auth: 'bearer' },
 			nudgeTemplate: { method: 'PATCH', path: '/api/templates/:id/progress', auth: 'bearer' },
 			loadTemplate: { method: 'POST', path: '/api/templates/:id/load', auth: 'bearer' },
-			getFeed: { method: 'GET', path: '/api/feed', auth: 'bearer' },
-			postFeed: { method: 'POST', path: '/api/feed', auth: 'bearer' },
 			reviewSessions: { method: 'GET', path: '/api/sessions?since=&limit=', auth: 'bearer' }
 		},
 		templateSchema: {

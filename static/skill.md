@@ -64,9 +64,6 @@ environment) — do a short review:
 3. Record the review date in the user's notes so next time `since=` picks up only what's new. Talk to
    the user directly (in chat) about what you changed and why.
 
-> Note: in-app **coach notes are on hold** for now — do **not** post to `/api/feed`. (The feed
-> plumbing exists; we'll revisit surfacing coach notes there later.)
-
 ## Where the user's profile lives
 Their durable context — goals, injuries, equipment, preferences, how they like to be coached — lives
 in **the user's own notes** (their project/vault), **not** in lift. Maintain it there and read it to

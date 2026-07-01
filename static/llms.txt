@@ -155,7 +155,4 @@ Endpoints (Bearer-authed):
   Only provided fields change; bumps the template `version`. Returns the updated template.
 - `POST /api/templates/:id/load` — load into the upcoming workout (app also does this on "Load").
 
-## Coach Feed (on hold)
-In-app coach notes are **paused** — do **not** `POST /api/feed`. Talk to the user directly in chat
-about what you changed. The `/api/feed` endpoints still exist and we'll revisit surfacing notes there
-later; for now, no posting.
+After a review, tell the user directly (in chat) what you changed and why.
