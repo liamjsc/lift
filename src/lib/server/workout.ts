@@ -130,13 +130,15 @@ export async function startWorkout(userId: string): Promise<void> {
 		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')));
 }
 
-/** Finish the in-progress (active) workout: flip to completed, stamp endedAt. */
-export async function finishWorkout(userId: string): Promise<void> {
+/** Finish the in-progress (active) workout: flip to completed, stamp endedAt. Returns its id. */
+export async function finishWorkout(userId: string): Promise<string | null> {
 	const d = requireDb();
-	await d
+	const rows = await d
 		.update(workoutSession)
 		.set({ status: 'completed', endedAt: new Date() })
-		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'active')));
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'active')))
+		.returning({ id: workoutSession.id });
+	return rows.length ? rows[0].id : null;
 }
 
 /**

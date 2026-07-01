@@ -73,8 +73,8 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 				return json({ ok: true });
 			}
 			case 'finishWorkout': {
-				await finishWorkout(userId);
-				return json({ ok: true });
+				const sessionId = await finishWorkout(userId);
+				return json({ ok: true, sessionId });
 			}
 			default:
 				throw error(400, `unknown action: ${action}`);

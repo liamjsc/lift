@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { goto } from '$app/navigation';
 	import { api, type ExerciseCard as Card, type SetRow } from '$lib/workoutClient';
 	import { planFillDown } from '$lib/fillDown';
 	import AppHeader from '$lib/components/AppHeader.svelte';
@@ -89,20 +90,20 @@
 		api.startWorkout().catch(fail);
 	}
 
-	function finishWorkout() {
-		const done = exercises.length;
-		api
-			.finishWorkout()
-			.then(() => {
-				flash = `Workout complete — ${done} exercise${done === 1 ? '' : 's'} logged 💪`;
-				setTimeout(() => (flash = null), 4000);
-			})
-			.catch(fail);
-		// Session is now completed; the screen resets to the empty/next state.
+	async function finishWorkout() {
+		let sessionId: string | null = null;
+		try {
+			({ sessionId } = await api.finishWorkout());
+		} catch (e) {
+			fail(e);
+			return;
+		}
+		// Session is now completed; the screen resets, then we show its summary.
 		status = null;
 		title = null;
 		exercises = [];
 		restActive = false;
+		if (sessionId) await goto(`/workout/summary/${sessionId}`);
 	}
 
 	function deleteSet(card: Card, setId: string) {

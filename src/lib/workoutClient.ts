@@ -127,7 +127,7 @@ export const api = {
 	},
 	deleteSet: (setId: string) => post<{ ok: true }>({ action: 'deleteSet', setId }),
 	startWorkout: () => post<{ ok: true }>({ action: 'startWorkout' }),
-	finishWorkout: () => post<{ ok: true }>({ action: 'finishWorkout' }),
+	finishWorkout: () => post<{ ok: true; sessionId: string | null }>({ action: 'finishWorkout' }),
 	search: async (q: string): Promise<ExerciseSearchResult[]> => {
 		const res = await fetch(`/workout/api?q=${encodeURIComponent(q)}`);
 		if (!res.ok) throw new Error('search failed');

@@ -134,6 +134,178 @@ export async function getSessionDetail(
 	};
 }
 
+// ----- Post-workout summary (records + trends) --------------------------------------------
+
+export type SummaryExercise = {
+	exerciseId: string;
+	name: string;
+	loadType: string;
+	setCount: number;
+	topSet: { weight: string | null; reps: number | null } | null;
+	metric: 'est1rm' | 'reps'; // loaded lifts scored by est-1RM; bodyweight by top reps
+	score: number | null; // this session's best (est-1RM lb, or top reps)
+	isRecord: boolean; // beat every prior completed session
+	isFirst: boolean; // never logged before
+	delta: number | null; // score vs the previous session (same unit as `metric`)
+};
+export type WorkoutSummary = {
+	id: string;
+	title: string | null;
+	date: string;
+	startedAt: string | null;
+	endedAt: string | null;
+	durationMin: number | null;
+	volume: number;
+	setCount: number;
+	exerciseCount: number;
+	recordCount: number;
+	exercises: SummaryExercise[];
+};
+
+/**
+ * Summary of one just-completed session: totals + per-exercise best set with a **record** flag
+ * (beat all prior sessions) and a **trend** vs the previous session. Loaded lifts are scored by
+ * estimated 1RM; bodyweight moves by top reps (no faked tonnage). Ownership-checked; null if the
+ * session isn't the user's completed session.
+ */
+export async function getWorkoutSummary(
+	userId: string,
+	sessionId: string
+): Promise<WorkoutSummary | null> {
+	const d = requireDb();
+	const head = await d.execute(sql`
+		select ws.id, ws.title, ws.date, ws.started_at, ws.ended_at,
+			(select coalesce(sum(sv.volume), 0) from set_volume sv where sv.session_id = ws.id) as volume
+		from workout_session ws
+		where ws.id = ${sessionId} and ws.user_id = ${userId} and ws.status = 'completed'
+		limit 1
+	`);
+	const h = (head.rows as Record<string, unknown>[])[0];
+	if (!h) return null;
+
+	// This session's exercises + sets, in order.
+	const rows = await d.execute(sql`
+		select se.id as se_id, e.id as exercise_id, e.name, e.load_type,
+			s.order_index as set_order, s.weight, s.reps
+		from session_exercise se
+		join exercise e on e.id = se.exercise_id
+		left join set_entry s on s.session_exercise_id = se.id
+		where se.session_id = ${sessionId}
+		order by se.order_index asc, s.order_index asc
+	`);
+	type Ex = {
+		seId: string;
+		exerciseId: string;
+		name: string;
+		loadType: string;
+		sets: { weight: string | null; reps: number | null }[];
+	};
+	const exs: Ex[] = [];
+	let cur: Ex | null = null;
+	for (const r of rows.rows as Record<string, unknown>[]) {
+		const seId = r.se_id as string;
+		if (!cur || cur.seId !== seId) {
+			cur = {
+				seId,
+				exerciseId: r.exercise_id as string,
+				name: r.name as string,
+				loadType: r.load_type as string,
+				sets: []
+			};
+			exs.push(cur);
+		}
+		if (r.set_order !== null && r.set_order !== undefined)
+			cur.sets.push({ weight: (r.weight as string | null) ?? null, reps: (r.reps as number | null) ?? null });
+	}
+	let setCount = 0;
+	for (const e of exs) setCount += e.sets.length;
+
+	// Prior/other completed sessions for these exercises → per-session best est-1RM and best reps.
+	const exIds = exs.map((e) => e.exerciseId);
+	const hist = exIds.length
+		? await d.execute(sql`
+			select se.exercise_id, ws.id as session_id, s.weight, s.reps
+			from session_exercise se
+			join workout_session ws on ws.id = se.session_id
+			left join set_entry s on s.session_exercise_id = se.id
+			where ws.user_id = ${userId} and ws.status = 'completed'
+				and se.exercise_id in ${exIds}
+			order by se.exercise_id, ws.date desc, ws.created_at desc
+		`)
+		: { rows: [] as Record<string, unknown>[] };
+
+	type SScore = { sessionId: string; est: number | null; reps: number | null };
+	const byEx = new Map<string, SScore[]>(); // per exercise, sessions in date-desc order
+	for (const r of hist.rows as Record<string, unknown>[]) {
+		const exId = r.exercise_id as string;
+		const sid = r.session_id as string;
+		let list = byEx.get(exId);
+		if (!list) byEx.set(exId, (list = []));
+		let s = list.find((x) => x.sessionId === sid);
+		if (!s) list.push((s = { sessionId: sid, est: null, reps: null }));
+		const weight = r.weight == null ? null : Number(r.weight);
+		const reps = (r.reps as number | null) ?? null;
+		const e1 = est1RM(weight, reps);
+		if (e1 != null && (s.est == null || e1 > s.est)) s.est = e1;
+		if (reps != null && (s.reps == null || reps > s.reps)) s.reps = reps;
+	}
+
+	const exercises: SummaryExercise[] = exs.map((e) => {
+		const metric: 'est1rm' | 'reps' = e.sets.some((x) => x.weight != null && Number(x.weight) > 0)
+			? 'est1rm'
+			: 'reps';
+		const scoreOf = (s: SScore) => (metric === 'est1rm' ? s.est : s.reps);
+		let score: number | null = null;
+		let topSet: { weight: string | null; reps: number | null } | null = null;
+		for (const st of e.sets) {
+			const v = metric === 'est1rm' ? est1RM(st.weight == null ? null : Number(st.weight), st.reps) : st.reps;
+			if (v != null && (score == null || v > score)) {
+				score = v;
+				topSet = st;
+			}
+		}
+		const others = (byEx.get(e.exerciseId) ?? []).filter((s) => s.sessionId !== sessionId);
+		const priorScores = others.map(scoreOf).filter((v): v is number => v != null);
+		const priorBest = priorScores.length ? Math.max(...priorScores) : null;
+		const prev = others.find((s) => scoreOf(s) != null);
+		const prevScore = prev ? scoreOf(prev) : null;
+		const isFirst = priorScores.length === 0;
+		const isRecord = !isFirst && score != null && priorBest != null && score > priorBest;
+		const delta = score != null && prevScore != null ? score - prevScore : null;
+		return {
+			exerciseId: e.exerciseId,
+			name: e.name,
+			loadType: e.loadType,
+			setCount: e.sets.length,
+			topSet,
+			metric,
+			score,
+			isRecord,
+			isFirst,
+			delta
+		};
+	});
+
+	const started = h.started_at ? new Date(h.started_at as string) : null;
+	const ended = h.ended_at ? new Date(h.ended_at as string) : null;
+	const durationMin =
+		started && ended ? Math.max(0, Math.round((ended.getTime() - started.getTime()) / 60000)) : null;
+
+	return {
+		id: h.id as string,
+		title: (h.title as string | null) ?? null,
+		date: h.date as string,
+		startedAt: (h.started_at as string | null) ?? null,
+		endedAt: (h.ended_at as string | null) ?? null,
+		durationMin,
+		volume: Number(h.volume),
+		setCount,
+		exerciseCount: exs.length,
+		recordCount: exercises.filter((x) => x.isRecord).length,
+		exercises
+	};
+}
+
 export type ExerciseHistorySession = {
 	sessionId: string;
 	date: string;
