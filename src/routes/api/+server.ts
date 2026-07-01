@@ -34,7 +34,30 @@ export const GET: RequestHandler = async ({ url }) => {
 			searchExercises: { method: 'GET', path: '/api/exercises?q=', auth: 'bearer' },
 			getGoals: { method: 'GET', path: '/api/goals', auth: 'bearer' },
 			setGoals: { method: 'POST', path: '/api/goals', auth: 'bearer' },
-			importHistory: { method: 'POST', path: '/api/import', auth: 'bearer' }
+			importHistory: { method: 'POST', path: '/api/import', auth: 'bearer' },
+			listRegimens: { method: 'GET', path: '/api/regimens', auth: 'bearer' },
+			createRegimen: { method: 'POST', path: '/api/regimens', auth: 'bearer' },
+			updateRegimen: { method: 'PATCH', path: '/api/regimens/:id', auth: 'bearer' },
+			createTemplate: { method: 'POST', path: '/api/templates', auth: 'bearer' },
+			getTemplate: { method: 'GET', path: '/api/templates/:id', auth: 'bearer' },
+			deleteTemplate: { method: 'DELETE', path: '/api/templates/:id', auth: 'bearer' },
+			nudgeTemplate: { method: 'PATCH', path: '/api/templates/:id/progress', auth: 'bearer' },
+			loadTemplate: { method: 'POST', path: '/api/templates/:id/load', auth: 'bearer' },
+			getFeed: { method: 'GET', path: '/api/feed', auth: 'bearer' },
+			postFeed: { method: 'POST', path: '/api/feed', auth: 'bearer' }
+		},
+		templateSchema: {
+			regimenId: 'string (from GET/POST /api/regimens)',
+			name: 'string (e.g. "Mon – Chest & Delts")',
+			exercises: [
+				{
+					name: 'string — resolved against the catalog + aliases',
+					sets: 'integer (target sets, default 3)',
+					reps: 'integer (target reps, fixed; omit/null for bodyweight-by-feel)',
+					weight: 'number lb (target; omit/null for bodyweight)',
+					supersetGroup: 'string, optional — same letter pairs exercises (A1/A2)'
+				}
+			]
 		},
 		importSchema: {
 			replace: 'boolean (optional; overwrite a workout already imported for the same date+title)',

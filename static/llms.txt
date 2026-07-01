@@ -125,3 +125,36 @@ Rules — same shape as the workout JSON, with two differences:
   { problems[] }`.
 
 Tip: confirm a short summary with the user (how many workouts, the date range) before uploading.
+
+## Regimens & Workout Templates (the plan you own and progress)
+
+lift separates the **plan** from the **log**. You (the agent) author and maintain the plan; the user
+loads it in the app and logs what they actually do.
+
+- **Regimen** — the user's active plan. Exactly one is active; it is NOT time-gated — you decide when
+  to start/end/swap it. Holds a few templates ("Mon – Chest & Delts").
+- **Workout Template** — a named baseline: an ordered exercise list, each with a **fixed target**
+  `sets × reps @ weight` (weight omitted = bodyweight) and an optional `supersetGroup` (same letter =
+  performed back-to-back, A1/A2). **Reps are fixed; weight is the lever you nudge.**
+
+**You own progression.** Read the user's logged sessions (each loaded-from-template session records
+the template + a per-set target snapshot). When they cleanly beat the target, `PATCH .../progress`
+to bump the weight; hold or deload on an off day. Never over-react to one bad session. By the time
+they next open the app, the template already shows the new weight.
+
+Endpoints (Bearer-authed):
+- `GET /api/regimens` — regimens (active flagged) with nested templates + targets.
+- `POST /api/regimens` — `{ name, notes?, activate? }` (activate default true → the single active one).
+- `PATCH /api/regimens/:id` — `{ name?, notes?, isActive? }` (isActive:true makes it the active one).
+- `POST /api/templates` — create under a regimen:
+  `{ regimenId, name, exercises:[ { name, sets, reps?, weight?, supersetGroup? } ] }`. Names resolve
+  via the catalog+aliases (422 `unresolved_exercises` on a miss). Malformed → 400 `invalid_template`.
+- `GET /api/templates/:id` · `DELETE /api/templates/:id` (structural edits = delete + recreate).
+- `PATCH /api/templates/:id/progress` — **nudge**: `{ exercises:[ { name, weight?, reps?, sets? } ] }`.
+  Only provided fields change; bumps the template `version`. Returns the updated template.
+- `POST /api/templates/:id/load` — load into the upcoming workout (app also does this on "Load").
+
+## Coach Feed (talk to the user inside the app)
+- `POST /api/feed` — `{ body, data? }` posts a coach note shown on the user's Home (author "coach").
+  Post a short daily evaluation after your nightly review (what changed, what you nudged, what to
+  watch). `GET /api/feed` returns recent items (read your prior notes for continuity).
