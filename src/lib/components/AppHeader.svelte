@@ -4,7 +4,8 @@
 	import { authClient } from '$lib/auth-client';
 
 	// The app's top nav — a fixture rendered once by the root layout on every authed page.
-	// The active tab is derived from the route, so pages never pass it in.
+	let { user = null }: { user?: { name: string; image: string | null } | null } = $props();
+
 	let active = $derived(
 		$page.url.pathname === '/'
 			? 'home'
@@ -12,10 +13,15 @@
 				? 'workout'
 				: $page.url.pathname.startsWith('/history')
 					? 'history'
-					: ''
+					: $page.url.pathname.startsWith('/profile')
+						? 'profile'
+						: ''
 	);
+	let monogram = $derived((user?.name?.trim()?.[0] ?? '?').toUpperCase());
 
+	let menuOpen = $state(false);
 	async function signOut() {
+		menuOpen = false;
 		await authClient.signOut();
 		goto('/login');
 	}
@@ -28,7 +34,30 @@
 		<a href="/workout" class:is-active={active === 'workout'}>Workout</a>
 		<a href="/history" class:is-active={active === 'history'}>History</a>
 	</nav>
-	<button class="icon-btn" onclick={signOut} aria-label="Sign out" title="Sign out">⏻</button>
+	<div class="account">
+		<button
+			class="avatar"
+			class:on={menuOpen}
+			onclick={() => (menuOpen = !menuOpen)}
+			aria-label="Account"
+			aria-haspopup="menu"
+			aria-expanded={menuOpen}
+		>
+			{#if user?.image}
+				<img src={user.image} alt="" referrerpolicy="no-referrer" />
+			{:else}
+				<span class="mono">{monogram}</span>
+			{/if}
+		</button>
+		{#if menuOpen}
+			<button class="backdrop" onclick={() => (menuOpen = false)} aria-label="Close menu"></button>
+			<div class="menu" role="menu">
+				{#if user?.name}<div class="mname">{user.name}</div>{/if}
+				<a class="mitem" href="/profile" role="menuitem" onclick={() => (menuOpen = false)}>Profile</a>
+				<button class="mitem" role="menuitem" onclick={signOut}>Sign out</button>
+			</div>
+		{/if}
+	</div>
 </header>
 
 <style>
@@ -80,18 +109,83 @@
 		box-shadow: inset 0 -2px 0 var(--molten);
 		border-radius: 0;
 	}
-	.icon-btn {
+	.account {
+		position: relative;
 		margin-left: var(--sp-1);
-		min-width: var(--tap);
-		min-height: var(--tap);
+	}
+	.avatar {
+		width: 38px;
+		height: 38px;
+		border-radius: var(--r-pill);
+		border: 1px solid var(--steel);
+		background: var(--surface-2);
+		padding: 0;
+		overflow: hidden;
+		cursor: pointer;
+		display: grid;
+		place-items: center;
+	}
+	.avatar.on {
+		border-color: var(--molten);
+	}
+	.avatar img {
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	.mono {
+		font-family: var(--font-display);
+		font-weight: 700;
+		font-size: 1rem;
+		color: var(--chalk);
+	}
+	.backdrop {
+		position: fixed;
+		inset: 0;
+		z-index: 20;
+		background: transparent;
+		border: none;
+		cursor: default;
+	}
+	.menu {
+		position: absolute;
+		right: 0;
+		top: calc(100% + 8px);
+		z-index: 21;
+		min-width: 180px;
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-md);
+		box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+		overflow: hidden;
+		display: flex;
+		flex-direction: column;
+	}
+	.mname {
+		padding: 0.7rem 1rem 0.5rem;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.04em;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--chalk);
+		border-bottom: var(--border);
+	}
+	.mitem {
+		text-align: left;
+		padding: 0.8rem 1rem;
+		min-height: 48px;
 		border: none;
 		background: transparent;
-		color: var(--chalk-dim);
-		font-size: 1.2rem;
-		cursor: pointer;
-		border-radius: var(--r-sm);
-	}
-	.icon-btn:active {
 		color: var(--chalk);
+		font-family: var(--font-body);
+		font-size: var(--text-base);
+		cursor: pointer;
+		text-decoration: none;
+		display: flex;
+		align-items: center;
+	}
+	.mitem:active {
+		background: var(--surface-2);
 	}
 </style>

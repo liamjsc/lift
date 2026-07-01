@@ -17,6 +17,6 @@
 </svelte:head>
 
 {#if showHeader}
-	<AppHeader />
+	<AppHeader user={data.user} />
 {/if}
 {@render children()}
