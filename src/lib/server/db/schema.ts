@@ -9,6 +9,7 @@ import {
 	boolean,
 	date,
 	timestamp,
+	jsonb,
 	uniqueIndex,
 	index,
 	primaryKey
@@ -178,6 +179,9 @@ export const workoutSession = pgTable(
 		status: sessionStatus('status').notNull().default('active'),
 		// Provenance: 'manual' (app) | 'agent' (API) | 'template' | 'import'. Default 'manual'.
 		source: text('source').notNull().default('manual'),
+		// When loaded from a Workout Template, the template it came from (so the agent can compare
+		// actuals ↔ baseline and history can label it). Null for ad-hoc / agent / imported sessions.
+		templateId: uuid('template_id'),
 		startedAt: timestamp('started_at', { withTimezone: true }),
 		endedAt: timestamp('ended_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
@@ -217,6 +221,11 @@ export const setEntry = pgTable(
 		orderIndex: integer('order_index').notNull().default(0),
 		weight: numeric('weight', { precision: 6, scale: 2 }),
 		reps: integer('reps'),
+		// Prescription snapshot captured when a template is loaded — the target for this set, kept
+		// distinct from the logged weight/reps (actuals). Powers the "↑ since last" marker and the
+		// agent's "did you beat target?" progression signal. Null for sets not loaded from a template.
+		targetWeight: numeric('target_weight', { precision: 6, scale: 2 }),
+		targetReps: integer('target_reps'),
 		rpe: numeric('rpe', { precision: 3, scale: 1 }),
 		setType: setType('set_type').notNull().default('working'),
 		isPr: boolean('is_pr').notNull().default(false),
@@ -243,4 +252,97 @@ export const goal = pgTable(
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.muscleGroup] })]
+);
+
+/**
+ * A Regimen is the user's active plan — a small set of Workout Templates ("Mon – Chest & Delts").
+ * Exactly one is active per user (enforced in app logic); it is NOT time-gated — the coaching agent
+ * owns its lifecycle (start / end / swap). Agent-managed; the app reads it.
+ */
+export const regimen = pgTable(
+	'regimen',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		notes: text('notes'),
+		isActive: boolean('is_active').notNull().default(false),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('regimen_user_active_idx').on(t.userId, t.isActive)]
+);
+
+/**
+ * A Workout Template — a named, agent-managed **baseline** within a regimen. Read-only in the app
+ * (v1): the agent authors it and nudges the per-exercise targets over time. `version` bumps on any
+ * baseline change so the agent can signal "I changed this since you last looked".
+ */
+export const workoutTemplate = pgTable(
+	'workout_template',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		regimenId: uuid('regimen_id')
+			.notNull()
+			.references(() => regimen.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		notes: text('notes'),
+		orderIndex: integer('order_index').notNull().default(0),
+		version: integer('version').notNull().default(1),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('workout_template_regimen_idx').on(t.regimenId)]
+);
+
+/**
+ * One exercise line in a template with its **fixed target**: `target_sets × target_reps @
+ * target_weight` (weight null = bodyweight). Reps are fixed; weight is the progression lever the
+ * agent nudges. `superset_group` (e.g. "A") pairs exercises performed back-to-back (A1/A2).
+ */
+export const templateExercise = pgTable(
+	'template_exercise',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		templateId: uuid('template_id')
+			.notNull()
+			.references(() => workoutTemplate.id, { onDelete: 'cascade' }),
+		exerciseId: uuid('exercise_id')
+			.notNull()
+			.references(() => exercise.id),
+		orderIndex: integer('order_index').notNull().default(0),
+		targetSets: integer('target_sets').notNull().default(3),
+		targetReps: integer('target_reps'),
+		targetWeight: numeric('target_weight', { precision: 6, scale: 2 }),
+		supersetGroup: text('superset_group'),
+		notes: text('notes')
+	},
+	(t) => [index('template_exercise_template_idx').on(t.templateId)]
+);
+
+/**
+ * The Coach Feed — a flexible, typed feed. v1: agent-posted `coach_note`s (daily evals, nudge
+ * notes) shown in-app. Kept generic so social sharing (`shared_workout` / `shared_regimen` to other
+ * users) is an additive type later, not a redesign. `data` holds referenced ids / structured payload.
+ */
+export const feedItem = pgTable(
+	'feed_item',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		author: text('author').notNull().default('coach'), // 'coach' | 'user' | 'system'
+		type: text('type').notNull().default('coach_note'),
+		body: text('body'),
+		data: jsonb('data'),
+		visibility: text('visibility').notNull().default('private'), // 'private' | 'public'
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('feed_item_user_created_idx').on(t.userId, t.createdAt)]
 );
