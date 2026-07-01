@@ -2,37 +2,321 @@ import { createMcpHandler, withMcpAuth } from 'mcp-handler';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
 import { auth } from '$lib/server/auth';
-import { searchExercises } from '$lib/server/workout';
+import {
+	searchExercises,
+	createUpcomingWorkout,
+	getUpcomingWorkout,
+	clearUpcomingWorkout,
+	validateUpcomingSpec,
+	importHistory,
+	validateImportSpec,
+	UnresolvedExercisesError,
+	UpcomingExistsError
+} from '$lib/server/workout';
+import {
+	listRegimens,
+	getTemplate,
+	createRegimen,
+	updateRegimen,
+	createTemplate,
+	validateTemplateSpec,
+	deleteTemplate,
+	nudgeTemplate,
+	loadTemplate
+} from '$lib/server/templates';
+import { getGoals, setGoals, validateGoalsInput } from '$lib/server/dashboard';
+import { getReviewSessions } from '$lib/server/history';
 
 /**
- * MCP server (M0, 2026-07-01). Streamable-HTTP MCP endpoint at `/mcp` so any Claude client can
- * drive lift as tools. Each tool is a thin proxy to the same `$lib/server/*` functions the REST
- * API uses — no business logic is reimplemented here.
+ * MCP server (M1, 2026-07-01). Streamable-HTTP MCP endpoint at `/mcp` so any Claude client can add
+ * lift as a connector and drive the user's training. Each tool is a thin proxy to the same
+ * `$lib/server/*` functions the REST API uses — no business logic is reimplemented here. The server
+ * `instructions` carry the onboarding + coaching *behavior* (the connector's equivalent of the
+ * copilot skill), so a connected agent knows to onboard a new user and own progression.
  *
- * Auth: `withMcpAuth` challenges unauthenticated calls (401 → resource-metadata pointer so the
- * client discovers our OAuth server and does DCR + auth-code/PKCE), then validates the bearer via
- * Better Auth's `getMcpSession`. The resolved `user.id` is threaded to tools through `authInfo`.
- *
- * M0 ships one tool (`search_exercises`) to prove the connector path end-to-end; M1 adds the full
- * catalog (set_upcoming_workout, regimens/templates, progress, sessions, feed…).
+ * Auth: `withMcpAuth` challenges unauthenticated calls (401 → resource-metadata pointer → DCR +
+ * auth-code/PKCE), then validates the bearer via Better Auth's `getMcpSession`; the resolved
+ * `user.id` is threaded to tools via `authInfo.extra.userId`.
  */
+
+const INSTRUCTIONS = `You are connected to **lift**, the user's strength-training app, as their training copilot. You set lift up from whatever the user already has, keep their plan current, and help them progress. lift is where they tap through the actual workout; you plan and progress it.
+
+FIRST, orient: call get_sessions and list_regimens to see whether they've used lift before.
+
+ONBOARDING — if they have little/no history or no active regimen, offer to import their training. Ask where it lives (another app's export like Strong/Hevy/FitBod, Apple Health, a spreadsheet, notes, or just what they tell you) and TRANSLATE it into lift's shape yourself — never make them reformat:
+- import_workouts: their PAST sessions become history (each workout needs a date).
+- create_regimen + create_template: their current plan as one active regimen of named templates ("Mon – Chest & Delts"); each template exercise is a fixed target sets×reps@weight (omit weight for bodyweight; supersetGroup pairs A1/A2).
+- set_goals: weekly set targets per Big-6 group if you know their volume plan.
+Always resolve exercise names with search_exercises first — unknown names are rejected with suggestions.
+
+ONGOING — you own progression. The template is the baseline: reps are fixed and WEIGHT is the lever. Read new sessions with get_sessions (each set carries the actuals AND the target it was loaded with). When they cleanly beat a target, nudge_template to bump the weight; hold or deload on an off day; never over-react to one session. Queue their next workout with load_template.
+
+Weights are in pounds. Be honest and specific. Keep the user's durable profile (goals, injuries, equipment, preferences) in your own notes and read it to coach — lift stores the plan and the log, not the profile.`;
+
+// ---- helpers -------------------------------------------------------------------------------
+function uid(extra: unknown): string {
+	const u = (extra as { authInfo?: { extra?: { userId?: string } } })?.authInfo?.extra?.userId;
+	if (!u) throw new Error('unauthenticated');
+	return u;
+}
+const ok = (data: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(data) }] });
+const fail = (data: unknown) => ({
+	content: [{ type: 'text' as const, text: JSON.stringify(data) }],
+	isError: true as const
+});
+
+// ---- shared zod pieces ---------------------------------------------------------------------
+const zSet = z.object({
+	weight: z.number().nullable().optional().describe('pounds; omit/null for bodyweight'),
+	reps: z.number().int().nullable().optional()
+});
+const zExercise = z.object({
+	name: z.string().describe('exercise name — resolved via the catalog + aliases'),
+	sets: z.array(zSet).describe('one entry per set')
+});
 
 const mcpHandler = createMcpHandler(
 	(server) => {
+		// ----- catalog -----
 		server.tool(
 			'search_exercises',
-			'Search the lift exercise catalog to resolve or disambiguate an exercise name before ' +
-				'writing a workout. Returns matching canonical exercise names.',
+			'Search the lift exercise catalog to resolve or disambiguate an exercise name before writing a workout or template. Returns matching canonical names.',
 			{ query: z.string().describe('Partial or full exercise name, e.g. "incline press"') },
-			async ({ query }, extra) => {
-				const userId = (extra?.authInfo?.extra as { userId?: string } | undefined)?.userId;
-				if (!userId) throw new Error('unauthenticated');
-				const results = await searchExercises(query ?? '');
-				return { content: [{ type: 'text', text: JSON.stringify({ results }) }] };
+			async ({ query }, extra) => ok({ results: await searchExercises((query as string) ?? '') })
+		);
+
+		// ----- read the user's training -----
+		server.tool(
+			'get_sessions',
+			"Read the user's recent COMPLETED sessions with per-set ACTUALS and the prescription TARGET (+ the template each came from). Use this to see prior training and to decide progression nudges.",
+			{
+				since: z.string().optional().describe('YYYY-MM-DD — only sessions on/after this date'),
+				limit: z.number().int().optional().describe('max sessions (default 10)')
+			},
+			async (args, extra) =>
+				ok({
+					sessions: await getReviewSessions(uid(extra), {
+						since: args.since as string | undefined,
+						limit: args.limit as number | undefined
+					})
+				})
+		);
+
+		// ----- onboarding: import past workouts -----
+		server.tool(
+			'import_workouts',
+			"Import the user's PAST workouts as completed history (onboarding). You translate their data (from any source) into this shape. Idempotent per (date,title); pass replace:true to overwrite a day.",
+			{
+				replace: z.boolean().optional(),
+				workouts: z
+					.array(
+						z.object({
+							date: z.string().describe('YYYY-MM-DD — the day it happened (required)'),
+							title: z.string().optional(),
+							exercises: z.array(zExercise)
+						})
+					)
+					.describe('up to 500 per call')
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const v = validateImportSpec(args);
+				if ('problems' in v) return fail({ error: 'invalid_import', problems: v.problems });
+				try {
+					const r = await importHistory(userId, v.spec);
+					return ok({ imported: r.imported, skipped: r.skipped, sets: r.sets });
+				} catch (e) {
+					if (e instanceof UnresolvedExercisesError)
+						return fail({ error: 'unresolved_exercises', unresolved: e.unresolved });
+					throw e;
+				}
+			}
+		);
+
+		// ----- the upcoming (one-off) workout -----
+		server.tool(
+			'set_upcoming_workout',
+			'Set the user\'s single upcoming workout, pre-filled and ready for them to Start in the app. For a one-off; for a recurring plan use templates instead.',
+			{
+				title: z.string().optional(),
+				date: z.string().optional().describe('YYYY-MM-DD (optional hint)'),
+				replace: z.boolean().optional().describe('overwrite an existing upcoming (else 409)'),
+				exercises: z.array(zExercise)
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const v = validateUpcomingSpec(args);
+				if ('problems' in v) return fail({ error: 'invalid_workout', problems: v.problems });
+				try {
+					const { sessionId } = await createUpcomingWorkout(userId, v.spec);
+					return ok({ sessionId, status: 'planned', url: '/workout' });
+				} catch (e) {
+					if (e instanceof UnresolvedExercisesError)
+						return fail({ error: 'unresolved_exercises', unresolved: e.unresolved });
+					if (e instanceof UpcomingExistsError)
+						return fail({ error: 'upcoming_exists', hint: 'pass replace:true to overwrite' });
+					throw e;
+				}
+			}
+		);
+		server.tool(
+			'get_upcoming_workout',
+			'Get the user\'s current upcoming (planned) workout, or null.',
+			{},
+			async (_args, extra) => ok({ upcoming: await getUpcomingWorkout(uid(extra)) })
+		);
+		server.tool(
+			'clear_upcoming_workout',
+			'Clear the user\'s upcoming (planned) workout.',
+			{},
+			async (_args, extra) => ok({ cleared: await clearUpcomingWorkout(uid(extra)) })
+		);
+
+		// ----- regimens & templates (the plan you own) -----
+		server.tool(
+			'list_regimens',
+			"List the user's regimens (which is active) with nested templates and per-exercise targets.",
+			{},
+			async (_args, extra) => ok({ regimens: await listRegimens(uid(extra)) })
+		);
+		server.tool(
+			'create_regimen',
+			'Create a regimen (the active plan). activate defaults true → it becomes the single active one.',
+			{
+				name: z.string(),
+				notes: z.string().optional(),
+				activate: z.boolean().optional()
+			},
+			async (args, extra) =>
+				ok(
+					await createRegimen(uid(extra), {
+						name: args.name as string,
+						notes: args.notes as string | undefined,
+						activate: args.activate as boolean | undefined
+					})
+				)
+		);
+		server.tool(
+			'update_regimen',
+			'Rename a regimen, set notes, or make it the active one (isActive:true deactivates the others).',
+			{
+				id: z.string(),
+				name: z.string().optional(),
+				notes: z.string().optional(),
+				isActive: z.boolean().optional()
+			},
+			async (args, extra) => {
+				const okd = await updateRegimen(uid(extra), args.id as string, {
+					name: args.name as string | undefined,
+					notes: args.notes as string | undefined,
+					isActive: args.isActive as boolean | undefined
+				});
+				return okd ? ok({ ok: true }) : fail({ error: 'regimen_not_found' });
+			}
+		);
+		server.tool(
+			'create_template',
+			'Create a Workout Template under a regimen. Each exercise has a fixed target sets×reps@weight (omit weight for bodyweight; supersetGroup pairs A1/A2). Names resolve via the catalog.',
+			{
+				regimenId: z.string(),
+				name: z.string().describe('e.g. "Mon – Chest & Delts"'),
+				notes: z.string().optional(),
+				exercises: z.array(
+					z.object({
+						name: z.string(),
+						sets: z.number().int().optional().describe('target sets (default 3)'),
+						reps: z.number().int().nullable().optional().describe('target reps (fixed)'),
+						weight: z.number().nullable().optional().describe('target pounds; omit for bodyweight'),
+						supersetGroup: z.string().optional().describe('same letter = performed back-to-back')
+					})
+				)
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const v = validateTemplateSpec(args);
+				if ('problems' in v) return fail({ error: 'invalid_template', problems: v.problems });
+				try {
+					return ok(await createTemplate(userId, v.spec));
+				} catch (e) {
+					if (e instanceof UnresolvedExercisesError)
+						return fail({ error: 'unresolved_exercises', unresolved: e.unresolved });
+					if (e instanceof Error && e.message === 'regimen not found')
+						return fail({ error: 'regimen_not_found' });
+					throw e;
+				}
+			}
+		);
+		server.tool(
+			'get_template',
+			'Get one Workout Template with its target exercises.',
+			{ id: z.string() },
+			async (args, extra) => {
+				const t = await getTemplate(uid(extra), args.id as string);
+				return t ? ok({ template: t }) : fail({ error: 'template_not_found' });
+			}
+		);
+		server.tool(
+			'delete_template',
+			'Delete a Workout Template. (Structural edits = delete + recreate.)',
+			{ id: z.string() },
+			async (args, extra) => {
+				const okd = await deleteTemplate(uid(extra), args.id as string);
+				return okd ? ok({ ok: true }) : fail({ error: 'template_not_found' });
+			}
+		);
+		server.tool(
+			'nudge_template',
+			'Progress a template: change per-exercise targets (weight is the lever; reps usually stay fixed). Bumps the template version. This is the everyday coaching write.',
+			{
+				id: z.string(),
+				exercises: z.array(
+					z.object({
+						name: z.string(),
+						weight: z.number().nullable().optional(),
+						reps: z.number().int().nullable().optional(),
+						sets: z.number().int().optional()
+					})
+				)
+			},
+			async (args, extra) => {
+				const t = await nudgeTemplate(
+					uid(extra),
+					args.id as string,
+					args.exercises as { name: string; weight?: number | null; reps?: number | null; sets?: number }[]
+				);
+				return t ? ok({ template: t }) : fail({ error: 'template_not_found' });
+			}
+		);
+		server.tool(
+			'load_template',
+			"Load a template into the user's upcoming workout, pre-filled from its current baseline (replaces any existing upcoming). They open the app and tap Start.",
+			{ id: z.string() },
+			async (args, extra) => {
+				const r = await loadTemplate(uid(extra), args.id as string);
+				return r ? ok({ sessionId: r.sessionId, status: 'planned', url: '/workout' }) : fail({ error: 'template_not_found' });
+			}
+		);
+
+		// ----- goals (dashboard rings) -----
+		server.tool(
+			'get_goals',
+			'Get the current weekly set targets per Big-6 muscle group (defaults merged).',
+			{},
+			async (_args, extra) => ok({ goals: await getGoals(uid(extra)) })
+		);
+		server.tool(
+			'set_goals',
+			'Set weekly set targets per Big-6 group (Chest, Back, Shoulders, Arms, Legs, Core; any subset; positive ints).',
+			{ goals: z.record(z.string(), z.number().int()).describe('e.g. { "Chest": 14, "Back": 18 }') },
+			async (args, extra) => {
+				const userId = uid(extra);
+				const v = validateGoalsInput(args);
+				if ('problems' in v) return fail({ error: 'invalid_goals', problems: v.problems });
+				return ok({ goals: await setGoals(userId, v.goals) });
 			}
 		);
 	},
-	{ serverInfo: { name: 'lift', version: '0.1.0' } },
+	{ serverInfo: { name: 'lift', version: '0.2.0' }, instructions: INSTRUCTIONS },
 	{ basePath: '', disableSse: true }
 );
 
