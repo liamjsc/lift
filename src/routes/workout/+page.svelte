@@ -223,6 +223,9 @@
 					onmoveup={() => move(card, -1)}
 					onmovedown={() => move(card, 1)}
 				/>
+				{#if card.supersetGroup && exercises[i + 1]?.supersetGroup === card.supersetGroup}
+					<div class="superset-link"><span>⛓ Superset · no rest between</span></div>
+				{/if}
 			{/each}
 		</div>
 		<button class="addex" onclick={() => (sheetOpen = true)}>+ Add Exercise</button>
@@ -291,6 +294,37 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--sp-3);
+	}
+	/* Visual link between two exercises in a superset — sits tight in the gap between the pair. */
+	.superset-link {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		margin: calc(-1 * var(--sp-3) + 0.15rem) 0;
+		position: relative;
+	}
+	.superset-link::before {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: -0.5rem;
+		bottom: -0.5rem;
+		width: 2px;
+		transform: translateX(-50%);
+		background: color-mix(in srgb, var(--molten) 40%, transparent);
+	}
+	.superset-link span {
+		position: relative;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.1em;
+		font-size: 0.66rem;
+		font-weight: 600;
+		color: var(--molten);
+		background: var(--bg);
+		border: 1px solid color-mix(in srgb, var(--molten) 40%, var(--steel));
+		border-radius: var(--r-pill);
+		padding: 0.2rem 0.7rem;
 	}
 	.addex {
 		width: 100%;

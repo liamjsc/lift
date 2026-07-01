@@ -284,6 +284,9 @@ export const sessionExercise = pgTable(
 			.references(() => exercise.id),
 		orderIndex: integer('order_index').notNull().default(0),
 		supersetId: uuid('superset_id'), // stub for v1.1 supersets
+		// Superset grouping copied from the template on load (e.g. "A"): consecutive session
+		// exercises sharing a group are performed back-to-back (A1/A2). Drives the workout-view link.
+		supersetGroup: text('superset_group'),
 		notes: text('notes')
 	},
 	(t) => [index('session_exercise_session_idx').on(t.sessionId)]

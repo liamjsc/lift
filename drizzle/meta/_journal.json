@@ -57,6 +57,13 @@
       "when": 1782925030131,
       "tag": "0007_jwks",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1782935810995,
+      "tag": "0008_nasty_gambit",
+      "breakpoints": true
     }
   ]
 }

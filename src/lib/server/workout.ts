@@ -36,6 +36,7 @@ export type ExerciseCard = {
 	name: string;
 	loadType: string;
 	orderIndex: number;
+	supersetGroup: string | null;
 	sets: SetRow[];
 	previous: PrevSet[];
 	previousDate: string | null;
@@ -188,6 +189,7 @@ export async function getWorkoutData(userId: string): Promise<WorkoutData> {
 			sessionExerciseId: sessionExercise.id,
 			exerciseId: sessionExercise.exerciseId,
 			orderIndex: sessionExercise.orderIndex,
+			supersetGroup: sessionExercise.supersetGroup,
 			name: exercise.name,
 			loadType: exercise.loadType
 		})
@@ -228,6 +230,7 @@ async function buildCard(userId: string, seId: string): Promise<ExerciseCard> {
 			sessionExerciseId: sessionExercise.id,
 			exerciseId: sessionExercise.exerciseId,
 			orderIndex: sessionExercise.orderIndex,
+			supersetGroup: sessionExercise.supersetGroup,
 			name: exercise.name,
 			loadType: exercise.loadType
 		})

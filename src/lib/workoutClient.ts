@@ -18,6 +18,7 @@ export type ExerciseCard = {
 	name: string;
 	loadType: string;
 	orderIndex: number;
+	supersetGroup: string | null;
 	sets: SetRow[];
 	previous: PrevSet[];
 	previousDate: string | null;

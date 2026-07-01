@@ -441,7 +441,7 @@ export async function loadTemplate(
 		const te = tmpl.exercises[i];
 		const [se] = await d
 			.insert(sessionExercise)
-			.values({ sessionId, exerciseId: te.exerciseId, orderIndex: i })
+			.values({ sessionId, exerciseId: te.exerciseId, orderIndex: i, supersetGroup: te.supersetGroup })
 			.returning({ id: sessionExercise.id });
 		const nSets = Math.max(1, te.sets);
 		await d.insert(setEntry).values(
