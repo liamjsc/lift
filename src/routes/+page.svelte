@@ -1,6 +1,5 @@
 <script lang="ts">
 	import { page } from '$app/stores';
-	import AppHeader from '$lib/components/AppHeader.svelte';
 	import MuscleRing from '$lib/components/MuscleRing.svelte';
 	import Sparkbars from '$lib/components/Sparkbars.svelte';
 
@@ -47,8 +46,6 @@
 <svelte:head>
 	<title>lift</title>
 </svelte:head>
-
-<AppHeader active="home" />
 
 <main>
 	{#if !data.hasHistory}

@@ -2,7 +2,6 @@
 	import { goto } from '$app/navigation';
 	import { api, type ExerciseCard as Card, type SetRow } from '$lib/workoutClient';
 	import { planFillDown } from '$lib/fillDown';
-	import AppHeader from '$lib/components/AppHeader.svelte';
 	import ExerciseCardView from '$lib/components/ExerciseCard.svelte';
 	import RestTimer from '$lib/components/RestTimer.svelte';
 	import AddExerciseSheet from '$lib/components/AddExerciseSheet.svelte';
@@ -157,8 +156,6 @@
 <svelte:head>
 	<title>Workout — lift</title>
 </svelte:head>
-
-<AppHeader active="workout" />
 
 <header class="pagehead">
 	<span class="eyebrow">{eyebrow}</span>

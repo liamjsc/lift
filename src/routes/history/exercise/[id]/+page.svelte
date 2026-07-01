@@ -27,12 +27,10 @@
 	<title>{ex.name} — lift</title>
 </svelte:head>
 
-<header class="top">
-	<a class="back" href="/history" aria-label="back to history">‹</a>
-	<h1 class="page-title">{ex.name}</h1>
-</header>
-
 <main>
+	<div class="pagehead">
+		<h1 class="page-title">{ex.name}</h1>
+	</div>
 	{#if ex.bestEst1RM != null}
 		<div class="best">
 			<div class="stat">
@@ -72,26 +70,13 @@
 	:global(body) {
 		background: var(--bg);
 	}
-	.top {
-		display: flex;
-		align-items: center;
-		gap: 0.4rem;
-		padding: 0.75rem 1rem;
-	}
-	.back {
-		min-width: 40px;
-		min-height: 40px;
-		display: grid;
-		place-items: center;
-		font-size: 1.6rem;
-		color: var(--molten);
-		text-decoration: none;
-		margin-left: -0.4rem;
+	.pagehead {
+		padding: var(--sp-2) var(--sp-1) var(--sp-3);
 	}
 	main {
 		max-width: var(--maxw);
 		margin: 0 auto;
-		padding: 0 var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
+		padding: var(--sp-3) var(--sp-3) calc(var(--sp-5) + env(safe-area-inset-bottom));
 	}
 	.best {
 		display: flex;

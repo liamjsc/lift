@@ -1,6 +1,4 @@
 <script lang="ts">
-	import AppHeader from '$lib/components/AppHeader.svelte';
-
 	let { data } = $props();
 
 	function fmtDate(d: string): string {
@@ -20,8 +18,6 @@
 <svelte:head>
 	<title>History — lift</title>
 </svelte:head>
-
-<AppHeader active="history" />
 
 <main>
 	<div class="pagehead">

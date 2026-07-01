@@ -1,6 +1,4 @@
 <script lang="ts">
-	import AppHeader from '$lib/components/AppHeader.svelte';
-
 	let { data } = $props();
 	const s = $derived(data.summary);
 
@@ -34,8 +32,6 @@
 <svelte:head>
 	<title>Workout complete — lift</title>
 </svelte:head>
-
-<AppHeader active="" />
 
 <main>
 	<header class="hero">

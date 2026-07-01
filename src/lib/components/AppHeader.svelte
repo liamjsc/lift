@@ -1,10 +1,19 @@
 <script lang="ts">
+	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
 	import { authClient } from '$lib/auth-client';
 
-	// Shared top bar for the main authed screens, so nav is identical everywhere.
-	// `active` highlights the current tab. Pass showNav={false} for focused screens.
-	let { active = '', showNav = true }: { active?: string; showNav?: boolean } = $props();
+	// The app's top nav — a fixture rendered once by the root layout on every authed page.
+	// The active tab is derived from the route, so pages never pass it in.
+	let active = $derived(
+		$page.url.pathname === '/'
+			? 'home'
+			: $page.url.pathname.startsWith('/workout')
+				? 'workout'
+				: $page.url.pathname.startsWith('/history')
+					? 'history'
+					: ''
+	);
 
 	async function signOut() {
 		await authClient.signOut();
@@ -14,13 +23,11 @@
 
 <header class="app-header">
 	<a class="brand" href="/">🏋 LI<span class="f">F</span>T</a>
-	{#if showNav}
-		<nav>
-			<a href="/" class:is-active={active === 'home'}>Home</a>
-			<a href="/workout" class:is-active={active === 'workout'}>Workout</a>
-			<a href="/history" class:is-active={active === 'history'}>History</a>
-		</nav>
-	{/if}
+	<nav>
+		<a href="/" class:is-active={active === 'home'}>Home</a>
+		<a href="/workout" class:is-active={active === 'workout'}>Workout</a>
+		<a href="/history" class:is-active={active === 'history'}>History</a>
+	</nav>
 	<button class="icon-btn" onclick={signOut} aria-label="Sign out" title="Sign out">⏻</button>
 </header>
 
