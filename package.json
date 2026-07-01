@@ -28,8 +28,10 @@
 		"vite": "^8.0.16"
 	},
 	"dependencies": {
+		"@modelcontextprotocol/sdk": "^1.26.0",
 		"@neondatabase/serverless": "^1.1.0",
 		"better-auth": "^1.6.23",
-		"drizzle-orm": "^0.45.2"
+		"drizzle-orm": "^0.45.2",
+		"mcp-handler": "^1.1.0"
 	}
 }

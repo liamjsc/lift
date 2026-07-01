@@ -127,6 +127,85 @@ export const deviceCode = pgTable('device_code', {
 	scope: text('scope')
 });
 
+/**
+ * JWKS signing keys (MCP server, 2026-07-01). Better Auth's `jwt` plugin stores its key pair
+ * here; the OIDC provider uses it to sign tokens and serve the JWKS endpoint. Field names match
+ * the plugin model.
+ */
+export const jwks = pgTable('jwks', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	publicKey: text('public_key').notNull(),
+	privateKey: text('private_key').notNull(),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	expiresAt: timestamp('expires_at', { withTimezone: true })
+});
+
+/**
+ * OIDC-provider tables (MCP server, 2026-07-01). Field (JS key) names match Better Auth's
+ * mcp/oidc-provider models so the Drizzle adapter maps them. These back the OAuth 2.1 flow
+ * (Dynamic Client Registration → access tokens → consent) that lets any Claude client add lift
+ * as an MCP connector. `client_id` is indexed; Better Auth joins in app code, so there's no
+ * cross-table FK on it (only `user_id` → `user`). Optional/short-lived fields are nullable so
+ * a partial token/registration write never trips a NOT NULL.
+ */
+export const oauthApplication = pgTable(
+	'oauth_application',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		clientId: text('client_id').notNull().unique(),
+		clientSecret: text('client_secret'),
+		name: text('name').notNull(),
+		icon: text('icon'),
+		metadata: text('metadata'),
+		type: text('type').notNull(),
+		disabled: boolean('disabled').notNull().default(false),
+		redirectUrls: text('redirect_urls').notNull(),
+		userId: uuid('user_id').references(() => user.id, { onDelete: 'cascade' }),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('oauth_application_user_id_idx').on(t.userId)]
+);
+
+export const oauthAccessToken = pgTable(
+	'oauth_access_token',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		accessToken: text('access_token').notNull().unique(),
+		refreshToken: text('refresh_token').unique(),
+		accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+		refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
+		clientId: text('client_id').notNull(),
+		userId: uuid('user_id').references(() => user.id, { onDelete: 'cascade' }),
+		scopes: text('scopes'),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		index('oauth_access_token_client_id_idx').on(t.clientId),
+		index('oauth_access_token_user_id_idx').on(t.userId)
+	]
+);
+
+export const oauthConsent = pgTable(
+	'oauth_consent',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		clientId: text('client_id').notNull(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		scopes: text('scopes'),
+		consentGiven: boolean('consent_given').notNull().default(false),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [
+		index('oauth_consent_client_id_idx').on(t.clientId),
+		index('oauth_consent_user_id_idx').on(t.userId)
+	]
+);
+
 /** Canonical exercise catalog. Seeded from free-exercise-db + vault movements. */
 export const exercise = pgTable(
 	'exercise',
