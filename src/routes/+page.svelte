@@ -1,5 +1,5 @@
 <script lang="ts">
-	import MuscleRing from '$lib/components/MuscleRing.svelte';
+	import MuscleBars from '$lib/components/MuscleBars.svelte';
 	import Sparkbars from '$lib/components/Sparkbars.svelte';
 
 	let { data } = $props();
@@ -58,11 +58,7 @@
 			</div>
 			<span class="range num">{weekLabel(d.weekStart)} · {d.totalSets} sets</span>
 		</div>
-		<div class="rings">
-			{#each d.rings as r (r.group)}
-				<MuscleRing group={r.group} sets={r.sets} target={r.target} pct={r.pct} color={hue(r.group)} />
-			{/each}
-		</div>
+		<MuscleBars rings={d.rings} />
 	</section>
 
 	<a class="btn btn--primary btn--block start" href="/workout">▸ Start today’s lift</a>
@@ -144,11 +140,6 @@
 		color: var(--chalk-dim);
 		font-weight: 600;
 		align-self: flex-end;
-	}
-	.rings {
-		display: grid;
-		grid-template-columns: repeat(3, 1fr);
-		gap: var(--sp-5) var(--sp-2);
 	}
 	.start {
 		margin-top: calc(-1 * var(--sp-1));
