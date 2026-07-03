@@ -119,7 +119,10 @@ export const auth = betterAuth({
 	// authenticate API calls. `sveltekitCookies` MUST stay last.
 	plugins: [
 		deviceAuthorization({
-			expiresIn: '15m',
+			// 1h (was 15m): pairing is often kicked off by an agent whose user approves the link
+			// minutes-to-an-hour later; approval still requires a signed-in session, so a longer
+			// window is low-risk.
+			expiresIn: '1h',
 			interval: '5s',
 			// CLI opens this (+ ?user_code=…) in the browser to approve.
 			verificationUri: `${env.BETTER_AUTH_URL}/device`
