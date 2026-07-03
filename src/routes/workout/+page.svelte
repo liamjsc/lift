@@ -18,6 +18,26 @@
 	let dateLabel = $derived(formatDate(data.workout.date));
 
 	let sheetOpen = $state(false);
+
+	// Runs of consecutive exercises sharing a supersetGroup, so a pair (or chain) can render
+	// inside one shared wrapper card. Singles pass through ungrouped; `i` keeps the position
+	// in `exercises` for isFirst/isLast/move.
+	let grouped = $derived.by(() => {
+		const out: { key: string; items: { card: Card; i: number }[] }[] = [];
+		exercises.forEach((card, i) => {
+			const prev = out[out.length - 1];
+			if (
+				card.supersetGroup &&
+				prev &&
+				prev.items[prev.items.length - 1].card.supersetGroup === card.supersetGroup
+			) {
+				prev.items.push({ card, i });
+			} else {
+				out.push({ key: card.sessionExerciseId, items: [{ card, i }] });
+			}
+		});
+		return out;
+	});
 	let flash = $state<string | null>(null);
 
 	// Rest timer. Hidden for now — flip to true to re-enable (auto-start on set completion +
@@ -209,22 +229,33 @@
 			<button class="primary" onclick={() => (sheetOpen = true)}>+ Add an exercise</button>
 		</div>
 	{:else}
+		{#snippet exCard(card: Card, i: number)}
+			<ExerciseCardView
+				{card}
+				isFirst={i === 0}
+				isLast={i === exercises.length - 1}
+				oncommitset={commitSet}
+				oncompleteset={completeSet}
+				ondeleteset={(setId) => deleteSet(card, setId)}
+				onaddset={() => addSet(card)}
+				onremove={() => removeExercise(card)}
+				onmoveup={() => move(card, -1)}
+				onmovedown={() => move(card, 1)}
+			/>
+		{/snippet}
 		<div class="cards">
-			{#each exercises as card, i (card.sessionExerciseId)}
-				<ExerciseCardView
-					{card}
-					isFirst={i === 0}
-					isLast={i === exercises.length - 1}
-					oncommitset={commitSet}
-					oncompleteset={completeSet}
-					ondeleteset={(setId) => deleteSet(card, setId)}
-					onaddset={() => addSet(card)}
-					onremove={() => removeExercise(card)}
-					onmoveup={() => move(card, -1)}
-					onmovedown={() => move(card, 1)}
-				/>
-				{#if card.supersetGroup && exercises[i + 1]?.supersetGroup === card.supersetGroup}
-					<div class="superset-link"><span>⛓ Superset · no rest between</span></div>
+			{#each grouped as group (group.key)}
+				{#if group.items.length > 1}
+					<div class="superset-wrap">
+						{#each group.items as it, j (it.card.sessionExerciseId)}
+							{@render exCard(it.card, it.i)}
+							{#if j < group.items.length - 1}
+								<div class="superset-link"><span>⛓ Superset · no rest between</span></div>
+							{/if}
+						{/each}
+					</div>
+				{:else}
+					{@render exCard(group.items[0].card, group.items[0].i)}
 				{/if}
 			{/each}
 		</div>
@@ -294,6 +325,22 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--sp-3);
+	}
+	/* Shared shell around a superset pair/chain: a quiet surface between --bg and the cards'
+	   --surface, so the pair reads as one unit. The pill + line link stays inside it.
+	   Outer radius = card radius + padding keeps the corners concentric. */
+	.superset-wrap {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-3);
+		padding: var(--sp-2);
+		background: color-mix(in srgb, var(--surface) 45%, var(--bg));
+		border: 1px solid color-mix(in srgb, var(--molten) 12%, var(--steel));
+		border-radius: calc(var(--r-lg) + var(--sp-2));
+	}
+	.superset-wrap .superset-link span {
+		/* mask the vertical line against the wrap's surface, not the page bg */
+		background: color-mix(in srgb, var(--surface) 45%, var(--bg));
 	}
 	/* Visual link between two exercises in a superset — sits tight in the gap between the pair. */
 	.superset-link {
