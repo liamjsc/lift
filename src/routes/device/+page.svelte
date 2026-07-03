@@ -10,10 +10,16 @@
 		return c.trim().toUpperCase();
 	}
 
+	// Verbose on purpose: pairing failures have been hard to diagnose from the terse
+	// message alone, and this page is only ever seen mid-pairing.
 	function emsg(error: unknown, fallback: string): string {
-		return (error && typeof error === 'object' && 'error_description' in error
-			? (error.error_description as string)
-			: '') || fallback;
+		if (!error || typeof error !== 'object') return fallback;
+		const e = error as Record<string, unknown>;
+		const desc = (e.error_description as string) || (e.message as string) || fallback;
+		const parts = [desc];
+		if (e.error) parts.push(`code: ${e.error}`);
+		if (e.status) parts.push(`http: ${e.status}`);
+		return parts.join(' · ');
 	}
 
 	// Better Auth requires the signed-in session to "claim" the code (GET /device) before
