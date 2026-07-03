@@ -20,6 +20,8 @@ import {
 	updateRegimen,
 	createTemplate,
 	validateTemplateSpec,
+	updateTemplate,
+	validateTemplatePatch,
 	deleteTemplate,
 	nudgeTemplate,
 	reorderTemplates,
@@ -50,7 +52,7 @@ ONBOARDING — if they have little/no history or no active regimen, offer to imp
 - set_goals: weekly set targets per Big-6 group if you know their volume plan.
 Always resolve exercise names with search_exercises first — unknown names are rejected with suggestions.
 
-ONGOING — you own progression. The template is the baseline: reps are fixed and WEIGHT is the lever. Read new sessions with get_sessions (each set carries the actuals AND the target it was loaded with). When they cleanly beat a target, nudge_template to bump the weight; hold or deload on an off day; never over-react to one session. Queue their next workout with load_template.
+ONGOING — you own progression. The template is the baseline: reps are fixed and WEIGHT is the lever. Read new sessions with get_sessions (each set carries the actuals AND the target it was loaded with). When they cleanly beat a target, nudge_template to bump the weight; hold or deload on an off day; never over-react to one session. To restructure a day (swap/add/remove exercises, re-pair supersets, rename), update_template edits it in place. Queue their next workout with load_template.
 
 Weights are in pounds. Be honest and specific. Keep the user's durable profile (goals, injuries, equipment, preferences) in your own notes and read it to coach — lift stores the plan and the log, not the profile.`;
 
@@ -257,8 +259,43 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		server.tool(
+			'update_template',
+			'Structurally edit a Workout Template in place: rename, re-note, and/or REPLACE its whole exercise list (same shape as create_template). Keeps the template id and its regimen order, so past-session labels survive. For everyday target changes use nudge_template instead.',
+			{
+				id: z.string(),
+				name: z.string().optional(),
+				notes: z.string().optional(),
+				exercises: z
+					.array(
+						z.object({
+							name: z.string(),
+							sets: z.number().int().optional().describe('target sets (default 3)'),
+							reps: z.number().int().nullable().optional().describe('target reps (fixed)'),
+							weight: z.number().nullable().optional().describe('target pounds; omit for bodyweight'),
+							supersetGroup: z.string().optional().describe('same letter = performed back-to-back')
+						})
+					)
+					.optional()
+					.describe('replaces the ENTIRE exercise list — include every exercise you want to keep')
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const { id, ...rest } = args as Record<string, unknown>;
+				const v = validateTemplatePatch(rest);
+				if ('problems' in v) return fail({ error: 'invalid_template', problems: v.problems });
+				try {
+					const t = await updateTemplate(userId, id as string, v.patch);
+					return t ? ok({ template: t }) : fail({ error: 'template_not_found' });
+				} catch (e) {
+					if (e instanceof UnresolvedExercisesError)
+						return fail({ error: 'unresolved_exercises', unresolved: e.unresolved });
+					throw e;
+				}
+			}
+		);
+		server.tool(
 			'delete_template',
-			'Delete a Workout Template. (Structural edits = delete + recreate.)',
+			'Delete a Workout Template (removes it from the regimen; past sessions keep their data). To restructure one, prefer update_template.',
 			{ id: z.string() },
 			async (args, extra) => {
 				const okd = await deleteTemplate(uid(extra), args.id as string);

@@ -150,7 +150,10 @@ Endpoints (Bearer-authed):
 - `POST /api/templates` — create under a regimen:
   `{ regimenId, name, exercises:[ { name, sets, reps?, weight?, supersetGroup? } ] }`. Names resolve
   via the catalog+aliases (422 `unresolved_exercises` on a miss). Malformed → 400 `invalid_template`.
-- `GET /api/templates/:id` · `DELETE /api/templates/:id` (structural edits = delete + recreate).
+- `GET /api/templates/:id` · `DELETE /api/templates/:id`.
+- `PATCH /api/templates/:id` — **structural edit in place**: `{ name?, notes?, exercises? }`.
+  `exercises` REPLACES the whole list (same shape as create — include every exercise you keep);
+  the template keeps its id and regimen order. Bumps `version`; returns the updated template.
 - `POST /api/regimens/:id/reorder` — set the template sequence: `{ templateIds: [id, …] }` in order.
 - `PATCH /api/templates/:id/progress` — **nudge**: `{ exercises:[ { name, weight?, reps?, sets? } ] }`.
   Only provided fields change; bumps the template `version`. Returns the updated template.

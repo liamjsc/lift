@@ -45,7 +45,8 @@ it — never ask them to reformat.** Onboarding a new user means:
 - **Workout Template** — a named **baseline**: an ordered exercise list, each with a **fixed target**
   `sets × reps @ weight` (omit weight for bodyweight) and an optional **superset group** (same letter =
   performed back-to-back, A1/A2). The user loads a template in the app and it pre-fills; they adjust
-  and log actuals.
+  and log actuals. Restructure one (swap/add/remove exercises, re-pair supersets, rename) with
+  `PATCH /api/templates/:id` — it edits in place, keeping the template's id and regimen order.
 - **Progression is yours, and the lever is weight** (reps stay fixed). After the user logs a session,
   compare actuals to the template's target. When they **cleanly beat** it, `PATCH .../progress` to bump
   the weight; **hold or deload on an off day**. Never over-react to one bad session. By the time they

@@ -243,6 +243,47 @@ export type TemplateSpec = {
 	}[];
 };
 
+function validateExerciseList(raw: unknown, problems: string[]): TemplateSpec['exercises'] {
+	if (!Array.isArray(raw) || raw.length === 0) {
+		problems.push('"exercises" must be a non-empty array');
+		return [];
+	}
+	const exercises: TemplateSpec['exercises'] = [];
+	raw.forEach((exRaw, i) => {
+		const at = `exercises[${i}]`;
+		if (exRaw == null || typeof exRaw !== 'object') {
+			problems.push(`${at} must be an object`);
+			return;
+		}
+		const ex = exRaw as Record<string, unknown>;
+		const name = typeof ex.name === 'string' ? ex.name : undefined;
+		const exerciseId = typeof ex.exerciseId === 'string' ? ex.exerciseId : undefined;
+		if (!name && !exerciseId) problems.push(`${at} needs a "name" (or "exerciseId")`);
+		let sets = 3;
+		if (ex.sets !== undefined) {
+			if (Number.isInteger(ex.sets) && (ex.sets as number) > 0) sets = ex.sets as number;
+			else problems.push(`${at}.sets must be a positive integer`);
+		}
+		let reps: number | null = null;
+		if (ex.reps !== undefined && ex.reps !== null) {
+			if (Number.isInteger(ex.reps) && (ex.reps as number) > 0) reps = ex.reps as number;
+			else problems.push(`${at}.reps must be a positive integer or null`);
+		}
+		let weight: number | null = null;
+		if (ex.weight !== undefined && ex.weight !== null) {
+			const n = typeof ex.weight === 'number' ? ex.weight : Number(ex.weight);
+			if (!Number.isNaN(n) && n >= 0) weight = n;
+			else problems.push(`${at}.weight must be a number (lb) or null`);
+		}
+		const supersetGroup =
+			typeof ex.supersetGroup === 'string' && ex.supersetGroup.trim()
+				? ex.supersetGroup.trim()
+				: null;
+		exercises.push({ name, exerciseId, sets, reps, weight, supersetGroup });
+	});
+	return exercises;
+}
+
 /**
  * Validate + normalize an agent-supplied template body. Strict (→ 400 problems) like the workout
  * validator: one fixed target per exercise (sets × reps @ weight), weight null for bodyweight.
@@ -253,44 +294,7 @@ export function validateTemplateSpec(body: unknown): { spec: TemplateSpec } | { 
 	const b = body as Record<string, unknown>;
 	if (typeof b.regimenId !== 'string') problems.push('"regimenId" is required');
 	if (typeof b.name !== 'string' || !b.name.trim()) problems.push('"name" is required');
-	if (!Array.isArray(b.exercises) || b.exercises.length === 0) {
-		problems.push('"exercises" must be a non-empty array');
-	}
-	const exercises: TemplateSpec['exercises'] = [];
-	if (Array.isArray(b.exercises)) {
-		b.exercises.forEach((exRaw, i) => {
-			const at = `exercises[${i}]`;
-			if (exRaw == null || typeof exRaw !== 'object') {
-				problems.push(`${at} must be an object`);
-				return;
-			}
-			const ex = exRaw as Record<string, unknown>;
-			const name = typeof ex.name === 'string' ? ex.name : undefined;
-			const exerciseId = typeof ex.exerciseId === 'string' ? ex.exerciseId : undefined;
-			if (!name && !exerciseId) problems.push(`${at} needs a "name" (or "exerciseId")`);
-			let sets = 3;
-			if (ex.sets !== undefined) {
-				if (Number.isInteger(ex.sets) && (ex.sets as number) > 0) sets = ex.sets as number;
-				else problems.push(`${at}.sets must be a positive integer`);
-			}
-			let reps: number | null = null;
-			if (ex.reps !== undefined && ex.reps !== null) {
-				if (Number.isInteger(ex.reps) && (ex.reps as number) > 0) reps = ex.reps as number;
-				else problems.push(`${at}.reps must be a positive integer or null`);
-			}
-			let weight: number | null = null;
-			if (ex.weight !== undefined && ex.weight !== null) {
-				const n = typeof ex.weight === 'number' ? ex.weight : Number(ex.weight);
-				if (!Number.isNaN(n) && n >= 0) weight = n;
-				else problems.push(`${at}.weight must be a number (lb) or null`);
-			}
-			const supersetGroup =
-				typeof ex.supersetGroup === 'string' && ex.supersetGroup.trim()
-					? ex.supersetGroup.trim()
-					: null;
-			exercises.push({ name, exerciseId, sets, reps, weight, supersetGroup });
-		});
-	}
+	const exercises = validateExerciseList(b.exercises, problems);
 	if (problems.length) return { problems };
 	return {
 		spec: {
@@ -303,6 +307,56 @@ export function validateTemplateSpec(body: unknown): { spec: TemplateSpec } | { 
 	};
 }
 
+export type TemplatePatchSpec = {
+	name?: string;
+	notes?: string | null;
+	exercises?: TemplateSpec['exercises'];
+};
+
+/**
+ * Validate a structural-edit body for PATCH /api/templates/:id. All fields optional, but at least
+ * one must be present. `exercises`, when given, REPLACES the whole list (same shape as create).
+ */
+export function validateTemplatePatch(
+	body: unknown
+): { patch: TemplatePatchSpec } | { problems: string[] } {
+	const problems: string[] = [];
+	if (body == null || typeof body !== 'object') return { problems: ['body must be a JSON object'] };
+	const b = body as Record<string, unknown>;
+	const patch: TemplatePatchSpec = {};
+	if (b.name !== undefined) {
+		if (typeof b.name === 'string' && b.name.trim()) patch.name = b.name.trim();
+		else problems.push('"name" must be a non-empty string');
+	}
+	if (b.notes !== undefined) {
+		if (b.notes === null || typeof b.notes === 'string') patch.notes = b.notes;
+		else problems.push('"notes" must be a string or null');
+	}
+	if (b.exercises !== undefined) patch.exercises = validateExerciseList(b.exercises, problems);
+	if (problems.length) return { problems };
+	if (Object.keys(patch).length === 0)
+		return { problems: ['provide at least one of "name", "notes", "exercises"'] };
+	return { patch };
+}
+
+/** Resolve every exercise line to a catalog id, or throw UnresolvedExercisesError (→ 422). */
+async function resolveTemplateExercises(
+	exercises: TemplateSpec['exercises']
+): Promise<{ exerciseId: string; ex: TemplateSpec['exercises'][number] }[]> {
+	const resolved: { exerciseId: string; ex: TemplateSpec['exercises'][number] }[] = [];
+	const unresolved: { name: string; suggestions: string[] }[] = [];
+	for (const ex of exercises) {
+		let id = ex.exerciseId ?? null;
+		if (!id && ex.name) id = await resolveExerciseByName(ex.name);
+		if (!id) {
+			const sugg = ex.name ? await searchExercises(ex.name, 5) : [];
+			unresolved.push({ name: ex.name ?? '(no name)', suggestions: sugg.map((s) => s.name) });
+		} else resolved.push({ exerciseId: id, ex });
+	}
+	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+	return resolved;
+}
+
 /** Create a template under a regimen. Resolves all exercise names first (422 on any miss). */
 export async function createTemplate(userId: string, spec: TemplateSpec): Promise<{ id: string }> {
 	const d = requireDb();
@@ -313,17 +367,7 @@ export async function createTemplate(userId: string, spec: TemplateSpec): Promis
 		.limit(1);
 	if (!reg) throw new Error('regimen not found');
 
-	const resolved: { exerciseId: string; ex: TemplateSpec['exercises'][number] }[] = [];
-	const unresolved: { name: string; suggestions: string[] }[] = [];
-	for (const ex of spec.exercises) {
-		let id = ex.exerciseId ?? null;
-		if (!id && ex.name) id = await resolveExerciseByName(ex.name);
-		if (!id) {
-			const sugg = ex.name ? await searchExercises(ex.name, 5) : [];
-			unresolved.push({ name: ex.name ?? '(no name)', suggestions: sugg.map((s) => s.name) });
-		} else resolved.push({ exerciseId: id, ex });
-	}
-	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+	const resolved = await resolveTemplateExercises(spec.exercises);
 
 	// Position at the end of the regimen unless an explicit orderIndex is given, so a template's
 	// place in the sequence is stable (not creation-order roulette).
@@ -361,6 +405,47 @@ export async function createTemplate(userId: string, spec: TemplateSpec): Promis
 		}))
 	);
 	return { id: tmpl.id };
+}
+
+/**
+ * Structural edit in place (PATCH /api/templates/:id): rename, re-note, and/or REPLACE the whole
+ * exercise list — keeping the template's id, regimen slot, and orderIndex, so past sessions'
+ * `templateId` labels and the regimen's sequence survive (unlike delete + recreate). Bumps
+ * `version`. Returns the updated template, or null if not found/owned.
+ */
+export async function updateTemplate(
+	userId: string,
+	templateId: string,
+	patch: TemplatePatchSpec
+): Promise<TemplateView | null> {
+	const d = requireDb();
+	const [t] = await d
+		.select({ id: workoutTemplate.id, version: workoutTemplate.version })
+		.from(workoutTemplate)
+		.where(and(eq(workoutTemplate.id, templateId), eq(workoutTemplate.userId, userId)))
+		.limit(1);
+	if (!t) return null;
+
+	if (patch.exercises) {
+		const resolved = await resolveTemplateExercises(patch.exercises);
+		await d.delete(templateExercise).where(eq(templateExercise.templateId, templateId));
+		await d.insert(templateExercise).values(
+			resolved.map((r, i) => ({
+				templateId,
+				exerciseId: r.exerciseId,
+				orderIndex: i,
+				targetSets: r.ex.sets ?? 3,
+				targetReps: r.ex.reps ?? null,
+				targetWeight: r.ex.weight == null ? null : String(r.ex.weight),
+				supersetGroup: r.ex.supersetGroup ?? null
+			}))
+		);
+	}
+	const set: Record<string, unknown> = { version: t.version + 1, updatedAt: new Date() };
+	if (patch.name !== undefined) set.name = patch.name;
+	if (patch.notes !== undefined) set.notes = patch.notes;
+	await d.update(workoutTemplate).set(set).where(eq(workoutTemplate.id, templateId));
+	return getTemplate(userId, templateId);
 }
 
 export async function deleteTemplate(userId: string, templateId: string): Promise<boolean> {
