@@ -22,6 +22,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (path === '/.well-known/oauth-protected-resource' || path.startsWith('/.well-known/oauth-protected-resource/')) {
 			return oAuthProtectedResourceMetadata(auth)(event.request);
 		}
+		// better-auth's mcp plugin advertises jwks_uri at /api/auth/mcp/jwks, but the jwt plugin
+		// registers the keys at /api/auth/jwks — alias the advertised path so clients that
+		// validate the JWKS during connect don't 404 and hang at "Connecting…".
+		if (path === '/api/auth/mcp/jwks') {
+			return auth.handler(new Request(new URL('/api/auth/jwks', event.url.origin), event.request));
+		}
 	}
 	if (!building) {
 		const data = await auth.api.getSession({ headers: event.request.headers });
