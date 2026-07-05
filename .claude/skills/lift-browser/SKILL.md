@@ -1,6 +1,6 @@
 ---
 name: lift-browser
-description: Open and screenshot the live lift app, authenticated as the linked user, to visually verify a change. Use when working on the lift repo and asked to "see the app", "open the dashboard/workout/history screen", "screenshot lift", or to confirm a UI change rendered in production. Composes the general `browser` skill with lift's base URL and bearer auth.
+description: Open and screenshot the live lift app, authenticated as the linked user, to visually verify a change. Use when working on the lift repo and asked to "see the app", "open the dashboard/workout/progress screen", "screenshot lift", or to confirm a UI change rendered in production. Composes the general `browser` skill with lift's base URL and bearer auth.
 ---
 
 # lift-browser
@@ -29,7 +29,8 @@ navigation — no cookie or OAuth round-trip needed.
 ### Routes
 - `/` — dashboard (Big-6 weekly set rings + 12-week progress) **[authed]**
 - `/workout` — active-workout screen **[authed]**
-- `/history`, `/history/[id]`, `/history/exercise/[id]` — history **[authed]**
+- `/progress` — Progress (starred-lift weekly trends + frequency calendar + session log; `/history` redirects here) **[authed]**
+- `/history/[id]`, `/history/exercise/[id]` — session / exercise detail **[authed]**
 - `/login` — Discord sign-in **[public]**
 - `/api`, `/llms.txt` — agent self-description / guide **[public]**
 

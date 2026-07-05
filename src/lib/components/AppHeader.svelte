@@ -11,8 +11,8 @@
 			? 'home'
 			: $page.url.pathname.startsWith('/workout')
 				? 'workout'
-				: $page.url.pathname.startsWith('/history')
-					? 'history'
+				: $page.url.pathname.startsWith('/progress') || $page.url.pathname.startsWith('/history')
+					? 'progress'
 					: $page.url.pathname.startsWith('/profile')
 						? 'profile'
 						: ''
@@ -32,7 +32,7 @@
 	<nav>
 		<a href="/" class:is-active={active === 'home'}>Home</a>
 		<a href="/workout" class:is-active={active === 'workout'}>Workout</a>
-		<a href="/history" class:is-active={active === 'history'}>History</a>
+		<a href="/progress" class:is-active={active === 'progress'}>Progress</a>
 	</nav>
 	<div class="account">
 		<button

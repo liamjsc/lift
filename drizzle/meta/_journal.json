@@ -64,6 +64,13 @@
       "when": 1782935810995,
       "tag": "0008_nasty_gambit",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1783285010246,
+      "tag": "0009_starred_exercise",
+      "breakpoints": true
     }
   ]
 }

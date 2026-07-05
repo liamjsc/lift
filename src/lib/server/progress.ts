@@ -1,0 +1,205 @@
+import { sql } from 'drizzle-orm';
+import { db } from './db';
+import { BIG6_CASE, isBig6, type MuscleGroup } from './dashboard';
+import { todayString } from './workout';
+import { listSessions, type SessionListItem } from './history';
+
+/**
+ * Progress page data (Phase: History → Progress, 2026-07-05). All scoped to the authed user.
+ *
+ * Three sections, one module:
+ *  - **starred trends** — weekly totals per starred exercise, metric-aware like the dashboard:
+ *    loaded lifts chart VOLUME (lb, from the set_volume view), bodyweight moves chart REPS
+ *    (no faked tonnage). Metric derives from `load_type`, never stored.
+ *  - **frequency** — per-day totals for the GitHub-style workout calendar.
+ *  - **sessions** — the old History list, re-exported so the page stays one load.
+ *
+ * A set counts under the same rule as the dashboard: session completed, or the set itself
+ * checked off in the active session.
+ */
+
+function requireDb() {
+	if (!db) throw new Error('DATABASE_URL not configured');
+	return db;
+}
+
+/**
+ * Bootstrap: create `starred_exercise` if it doesn't exist yet. The dev box that shipped this
+ * feature has no DATABASE_URL (secrets are per-machine; migrations ran from the Mac), so the
+ * table can't be migrated ahead of the deploy — instead the first prod touch creates it.
+ * Matches drizzle/0009_starred_exercise.sql exactly; that migration is IF-NOT-EXISTS-guarded,
+ * so running `db:migrate` later is a no-op either way. Memoized per instance.
+ */
+let ensured: Promise<void> | null = null;
+function ensureStarredTable(): Promise<void> {
+	if (!ensured) {
+		const d = requireDb();
+		ensured = (async () => {
+			await d.execute(sql`
+				CREATE TABLE IF NOT EXISTS "starred_exercise" (
+					"user_id" uuid NOT NULL REFERENCES "user"("id") ON DELETE cascade,
+					"exercise_id" uuid NOT NULL REFERENCES "exercise"("id") ON DELETE cascade,
+					"order_index" integer DEFAULT 0 NOT NULL,
+					"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+					CONSTRAINT "starred_exercise_user_id_exercise_id_pk" PRIMARY KEY("user_id","exercise_id")
+				)
+			`);
+		})().catch((e) => {
+			ensured = null; // let the next call retry
+			throw e;
+		});
+	}
+	return ensured;
+}
+
+export type StarredTrend = {
+	exerciseId: string;
+	name: string;
+	group: MuscleGroup | null;
+	metric: 'volume' | 'reps';
+	values: number[]; // weekly totals aligned to ProgressData.weeks
+	latest: number; // most recent non-zero weekly total (0 if none)
+};
+
+export type FrequencyDay = { date: string; sessions: number; volume: number };
+
+export type ProgressData = {
+	weeks: string[]; // week-start (Monday) dates, oldest → newest; last = current week
+	starred: StarredTrend[];
+	days: FrequencyDay[]; // only days with a completed session, within the weeks window
+	sessions: SessionListItem[];
+};
+
+const WEEKS = 26; // half a year of trend + calendar
+
+export async function getProgress(userId: string): Promise<ProgressData> {
+	const d = requireDb();
+	await ensureStarredTable();
+	const today = todayString();
+
+	const weekRows = await d.execute(sql`
+		select to_char(date_trunc('week', ${today}::date) - (n || ' weeks')::interval, 'YYYY-MM-DD') as wk
+		from generate_series(0, ${WEEKS - 1}) as n
+		order by wk asc
+	`);
+	const weeks = (weekRows.rows as { wk: string }[]).map((r) => r.wk);
+
+	// Starred exercises, chart order.
+	const starredRows = await d.execute(sql`
+		select st.exercise_id, e.name, e.load_type, ${BIG6_CASE} as grp
+		from starred_exercise st
+		join exercise e on e.id = st.exercise_id
+		where st.user_id = ${userId}
+		order by st.order_index asc, st.created_at asc
+	`);
+	const starredMeta = starredRows.rows as {
+		exercise_id: string;
+		name: string;
+		load_type: string;
+		grp: string | null;
+	}[];
+
+	// Weekly totals per starred exercise (volume AND bodyweight reps; metric picked below).
+	const trendRows = starredMeta.length
+		? await d.execute(sql`
+			select se.exercise_id,
+				to_char(date_trunc('week', ws.date), 'YYYY-MM-DD') as wk,
+				coalesce(sum(sv.volume), 0)::float as volume,
+				coalesce(sum(case when e.load_type in ('bodyweight','bodyweight_plus') then s.reps else 0 end), 0)::int as reps
+			from set_entry s
+			join session_exercise se on se.id = s.session_exercise_id
+			join workout_session ws on ws.id = se.session_id
+			join exercise e on e.id = se.exercise_id
+			left join set_volume sv on sv.set_entry_id = s.id
+			where ws.user_id = ${userId}
+				and (ws.status = 'completed' or s.completed_at is not null)
+				and ws.date >= (date_trunc('week', ${today}::date) - ${sql.raw(`interval '${WEEKS - 1} weeks'`)})
+				and se.exercise_id in ${starredMeta.map((m) => m.exercise_id)}
+			group by se.exercise_id, wk
+		`)
+		: { rows: [] as Record<string, unknown>[] };
+
+	type TrendRow = { exercise_id: string; wk: string; volume: number; reps: number };
+	const byExercise = new Map<string, Map<string, TrendRow>>();
+	for (const r of trendRows.rows as TrendRow[]) {
+		let m = byExercise.get(r.exercise_id);
+		if (!m) byExercise.set(r.exercise_id, (m = new Map()));
+		m.set(r.wk, r);
+	}
+
+	const starred: StarredTrend[] = starredMeta.map((m) => {
+		const metric: 'volume' | 'reps' = ['bodyweight', 'bodyweight_plus'].includes(m.load_type)
+			? 'reps'
+			: 'volume';
+		const wkMap = byExercise.get(m.exercise_id);
+		const values = weeks.map((w) => {
+			const r = wkMap?.get(w);
+			return r ? (metric === 'reps' ? r.reps : Math.round(r.volume)) : 0;
+		});
+		const latest = [...values].reverse().find((v) => v > 0) ?? 0;
+		return {
+			exerciseId: m.exercise_id,
+			name: m.name,
+			group: m.grp != null && isBig6(m.grp) ? m.grp : null,
+			metric,
+			values,
+			latest
+		};
+	});
+
+	// Per-day totals for the frequency calendar (completed sessions only — a day "counts"
+	// the way a History entry does).
+	const dayRows = await d.execute(sql`
+		select ws.date::text as date,
+			count(distinct ws.id)::int as sessions,
+			coalesce(sum(sv.volume), 0)::float as volume
+		from workout_session ws
+		left join set_volume sv on sv.session_id = ws.id
+		where ws.user_id = ${userId} and ws.status = 'completed'
+			and ws.date >= (date_trunc('week', ${today}::date) - ${sql.raw(`interval '${WEEKS - 1} weeks'`)})
+		group by ws.date
+		order by ws.date asc
+	`);
+	const days = (dayRows.rows as Record<string, unknown>[]).map((r) => ({
+		date: r.date as string,
+		sessions: Number(r.sessions),
+		volume: Math.round(Number(r.volume))
+	}));
+
+	const sessions = await listSessions(userId);
+
+	return { weeks, starred, days, sessions };
+}
+
+/** Is this exercise on the user's Progress page? (Exercise-page star toggle reads this.) */
+export async function isStarred(userId: string, exerciseId: string): Promise<boolean> {
+	const d = requireDb();
+	await ensureStarredTable();
+	const res = await d.execute(sql`
+		select 1 from starred_exercise where user_id = ${userId} and exercise_id = ${exerciseId} limit 1
+	`);
+	return res.rows.length > 0;
+}
+
+/** Star an exercise (appends to chart order). Idempotent. */
+export async function starExercise(userId: string, exerciseId: string): Promise<void> {
+	const d = requireDb();
+	await ensureStarredTable();
+	const ex = await d.execute(sql`select 1 from exercise where id = ${exerciseId} limit 1`);
+	if (!ex.rows.length) throw new Error('exercise not found');
+	await d.execute(sql`
+		insert into starred_exercise (user_id, exercise_id, order_index)
+		values (${userId}, ${exerciseId},
+			coalesce((select max(order_index) + 1 from starred_exercise where user_id = ${userId}), 0))
+		on conflict do nothing
+	`);
+}
+
+/** Unstar an exercise. Idempotent. */
+export async function unstarExercise(userId: string, exerciseId: string): Promise<void> {
+	const d = requireDb();
+	await ensureStarredTable();
+	await d.execute(sql`
+		delete from starred_exercise where user_id = ${userId} and exercise_id = ${exerciseId}
+	`);
+}

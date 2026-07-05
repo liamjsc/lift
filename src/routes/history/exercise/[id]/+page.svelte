@@ -2,6 +2,28 @@
 	let { data } = $props();
 	const ex = $derived(data.exercise);
 
+	// Star = track on the Progress page. Optimistic; reverts if the server says no.
+	let starred = $state(data.starred);
+	let busy = $state(false);
+	async function toggleStar() {
+		if (busy) return;
+		busy = true;
+		const next = !starred;
+		starred = next;
+		try {
+			const res = await fetch('/progress/api', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ action: next ? 'star' : 'unstar', exerciseId: ex.exerciseId })
+			});
+			if (!res.ok) starred = !next;
+		} catch {
+			starred = !next;
+		} finally {
+			busy = false;
+		}
+	}
+
 	function fmtDate(d: string): string {
 		const [y, m, day] = d.slice(0, 10).split('-').map(Number);
 		return new Date(y, m - 1, day).toLocaleDateString(undefined, {
@@ -30,6 +52,9 @@
 <main>
 	<div class="pagehead">
 		<h1 class="page-title">{ex.name}</h1>
+		<button class="star" class:on={starred} onclick={toggleStar} disabled={busy} aria-pressed={starred}>
+			{starred ? '★ Tracked' : '☆ Track'}
+		</button>
 	</div>
 	{#if ex.bestEst1RM != null}
 		<div class="best">
@@ -72,6 +97,32 @@
 	}
 	.pagehead {
 		padding: var(--sp-2) var(--sp-1) var(--sp-3);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-2);
+	}
+	.star {
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--chalk-dim);
+		background: var(--surface);
+		border: var(--border);
+		border-radius: var(--r-md);
+		min-height: var(--tap);
+		padding: 0 var(--sp-4);
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	.star.on {
+		color: var(--molten);
+		border-color: var(--molten);
+	}
+	.star:active {
+		background: var(--surface-2);
 	}
 	main {
 		max-width: var(--maxw);

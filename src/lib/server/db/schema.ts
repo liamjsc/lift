@@ -428,3 +428,23 @@ export const feedItem = pgTable(
 	},
 	(t) => [index('feed_item_user_created_idx').on(t.userId, t.createdAt)]
 );
+
+/**
+ * Exercises the user has "starred" onto the Progress page (per-exercise weekly trend charts).
+ * The metric isn't stored — it derives from the exercise's `load_type` (bodyweight → reps,
+ * everything else → volume), same routing the dashboard uses. `order_index` is chart order.
+ */
+export const starredExercise = pgTable(
+	'starred_exercise',
+	{
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		exerciseId: uuid('exercise_id')
+			.notNull()
+			.references(() => exercise.id, { onDelete: 'cascade' }),
+		orderIndex: integer('order_index').notNull().default(0),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [primaryKey({ columns: [t.userId, t.exerciseId] })]
+);

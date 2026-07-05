@@ -26,7 +26,8 @@ export const BIG6 = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'] as co
 export type MuscleGroup = (typeof BIG6)[number];
 
 // Map free-exercise-db primary_muscle → Big-6. Anything else (cardio, neck-only, null) is ignored.
-const BIG6_CASE = sql`case
+// Expects the exercise table aliased `e` in the consuming query (also used by progress.ts).
+export const BIG6_CASE = sql`case
 	when lower(e.primary_muscle) = 'chest' then 'Chest'
 	when lower(e.primary_muscle) in ('back','lats','middle back','lower back','traps','neck') then 'Back'
 	when lower(e.primary_muscle) = 'shoulders' then 'Shoulders'

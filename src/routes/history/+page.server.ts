@@ -1,9 +1,8 @@
 import { redirect } from '@sveltejs/kit';
-import { listSessions } from '$lib/server/history';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals }) => {
-	if (!locals.user) throw redirect(303, '/login?redirect=/history');
-	const sessions = await listSessions(locals.user.id);
-	return { sessions };
+// History became the Progress page (2026-07-05); the session log lives at its bottom.
+// Sub-routes (/history/[id], /history/exercise/[id]) still serve the detail views.
+export const load: PageServerLoad = async () => {
+	throw redirect(301, '/progress');
 };
