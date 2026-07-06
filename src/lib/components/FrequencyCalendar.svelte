@@ -3,7 +3,8 @@
 	// trend charts' buckets), one row per weekday. Sequential = one hue (molten), light→dark
 	// by that day's LIFTING volume quartile; a bodyweight-only day still lights up at level 1.
 	// Non-lifting activity days ("Hoops") render in the single activity hue; a day with both
-	// keeps its lifting shade and gains a corner dot. (v2: per-class colors within a cell.)
+	// splits the cell diagonally — lifting shade top-left, activity hue bottom-right.
+	// (Still open for v2: per-class hues, e.g. running vs hoops.)
 	let {
 		weeks,
 		days,
@@ -121,28 +122,35 @@
 		{#each DAY_LABELS as d}
 			<text x="0" y={TOP + d.di * STEP + CELL - 2} class="lab">{d.label}</text>
 		{/each}
+		<defs>
+			<!-- rounded-cell clip in local (translated) coordinates; shared by every split cell -->
+			<clipPath id="freq-cell-clip">
+				<rect width={CELL} height={CELL} rx="2.5" />
+			</clipPath>
+		</defs>
 		{#each cells as c (c.date)}
 			{#if !c.future}
-				<rect
-					x={LEFT + c.wi * STEP}
-					y={TOP + c.di * STEP}
-					width={CELL}
-					height={CELL}
-					rx="2.5"
-					class={c.level === 0 && c.act ? 'c act' : `c l${c.level}`}
-				>
-					<title>{tipOf(c)}</title>
-				</rect>
 				{#if c.act && c.level > 0}
-					<!-- lifted AND played: keep the lifting shade, mark the activity with a dot -->
-					<circle
-						cx={LEFT + c.wi * STEP + CELL - 3}
-						cy={TOP + c.di * STEP + CELL - 3}
-						r="1.9"
-						class="dot"
+					<!-- lifted AND played: diagonal split — lifting shade top-left, activity bottom-right -->
+					<g
+						transform={`translate(${LEFT + c.wi * STEP} ${TOP + c.di * STEP})`}
+						clip-path="url(#freq-cell-clip)"
+					>
+						<rect width={CELL} height={CELL} class={`c l${c.level}`} />
+						<path d={`M0 ${CELL} L${CELL} 0 L${CELL} ${CELL} Z`} class="c act" />
+						<title>{tipOf(c)}</title>
+					</g>
+				{:else}
+					<rect
+						x={LEFT + c.wi * STEP}
+						y={TOP + c.di * STEP}
+						width={CELL}
+						height={CELL}
+						rx="2.5"
+						class={c.level === 0 && c.act ? 'c act' : `c l${c.level}`}
 					>
 						<title>{tipOf(c)}</title>
-					</circle>
+					</rect>
 				{/if}
 			{/if}
 		{/each}
@@ -150,6 +158,9 @@
 	<div class="legend">
 		<span class="sw act"></span>
 		<span class="lab-t">Activity</span>
+		<span class="lab-t sep">·</span>
+		<span class="sw both"></span>
+		<span class="lab-t">Both</span>
 		<span class="lab-t sep">·</span>
 		<span class="lab-t">Less</span>
 		{#each [0, 1, 2, 3, 4] as l}
@@ -193,11 +204,6 @@
 	.c.act {
 		fill: color-mix(in srgb, var(--activity) 62%, var(--surface-2));
 	}
-	.dot {
-		fill: var(--activity);
-		stroke: var(--bg);
-		stroke-width: 0.8;
-	}
 	.legend {
 		display: flex;
 		align-items: center;
@@ -227,6 +233,13 @@
 	}
 	.sw.act {
 		background: color-mix(in srgb, var(--activity) 62%, var(--surface-2));
+	}
+	.sw.both {
+		background: linear-gradient(
+			135deg,
+			var(--molten) 50%,
+			color-mix(in srgb, var(--activity) 62%, var(--surface-2)) 50%
+		);
 	}
 	.sep {
 		margin: 0 2px;
