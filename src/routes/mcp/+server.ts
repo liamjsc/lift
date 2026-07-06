@@ -29,6 +29,7 @@ import {
 } from '$lib/server/templates';
 import { getGoals, setGoals, validateGoalsInput } from '$lib/server/dashboard';
 import { getReviewSessions } from '$lib/server/history';
+import { logActivity, validateActivityInput } from '$lib/server/activity';
 
 /**
  * MCP server (M1, 2026-07-01). Streamable-HTTP MCP endpoint at `/mcp` so any Claude client can add
@@ -53,6 +54,8 @@ ONBOARDING — if they have little/no history or no active regimen, offer to imp
 Always resolve exercise names with search_exercises first — unknown names are rejected with suggestions.
 
 ONGOING — you own progression. The template is the baseline: reps are fixed and WEIGHT is the lever. Read new sessions with get_sessions (each set carries the actuals AND the target it was loaded with). When they cleanly beat a target, nudge_template to bump the weight; hold or deload on an off day; never over-react to one session. To restructure a day (swap/add/remove exercises, re-pair supersets, rename), update_template edits it in place. Queue their next workout with load_template.
+
+ACTIVITIES — non-lifting exercise ("Hoops", "Running", "Stretching") is its own classification: log_activity records it straight to history and the frequency calendar (no exercises/sets). When the user mentions they played/ran/stretched, log it with their usual class name — reuse their existing spelling (get_sessions shows it as activityType) so classes stay consistent. Activity days are context for coaching (fatigue, conditioning), not progression events.
 
 Weights are in pounds. Be honest and specific. Keep the user's durable profile (goals, injuries, equipment, preferences) in your own notes and read it to coach — lift stores the plan and the log, not the profile.`;
 
@@ -133,6 +136,25 @@ const mcpHandler = createMcpHandler(
 						return fail({ error: 'unresolved_exercises', unresolved: e.unresolved });
 					throw e;
 				}
+			}
+		);
+
+		// ----- activities (non-lifting sessions) -----
+		server.tool(
+			'log_activity',
+			'Log a non-lifting activity session ("Hoops", "Running", "Stretching") as completed history — it shows in the session log and frequency calendar. Idempotent per (date, type). Reuse the user\'s existing class names.',
+			{
+				type: z.string().describe('activity class, e.g. "Hoops" — reuse existing spellings'),
+				date: z.string().optional().describe('YYYY-MM-DD it happened; omit for today'),
+				durationMin: z.number().int().optional().describe('optional length in minutes'),
+				notes: z.string().optional()
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const v = validateActivityInput(args);
+				if ('problems' in v) return fail({ error: 'invalid_activity', problems: v.problems });
+				const r = await logActivity(userId, v.input, 'agent');
+				return ok({ sessionId: r.sessionId, logged: r.logged, url: '/progress' });
 			}
 		);
 

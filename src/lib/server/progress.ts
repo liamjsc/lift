@@ -3,6 +3,7 @@ import { db } from './db';
 import { BIG6_CASE, isBig6, type MuscleGroup } from './dashboard';
 import { todayString } from './workout';
 import { listSessions, type SessionListItem } from './history';
+import { ensureActivityColumns } from './activity';
 
 /**
  * Progress page data (Phase: History → Progress, 2026-07-05). All scoped to the authed user.
@@ -61,7 +62,13 @@ export type StarredTrend = {
 	latest: number; // most recent non-zero weekly total (0 if none)
 };
 
-export type FrequencyDay = { date: string; sessions: number; volume: number };
+export type FrequencyDay = {
+	date: string;
+	sessions: number; // all completed sessions that day (lifting + activity)
+	volume: number; // lifting volume — drives the molten intensity scale
+	liftSessions: number; // completed sessions with no activity_type
+	activities: string[]; // distinct activity classes that day ("Hoops"), empty if none
+};
 
 export type ProgressData = {
 	weeks: string[]; // week-start (Monday) dates, oldest → newest; last = current week
@@ -75,6 +82,7 @@ const WEEKS = 26; // half a year of trend + calendar
 export async function getProgress(userId: string): Promise<ProgressData> {
 	const d = requireDb();
 	await ensureStarredTable();
+	await ensureActivityColumns();
 	const today = todayString();
 
 	const weekRows = await d.execute(sql`
@@ -148,10 +156,13 @@ export async function getProgress(userId: string): Promise<ProgressData> {
 	});
 
 	// Per-day totals for the frequency calendar (completed sessions only — a day "counts"
-	// the way a History entry does).
+	// the way a History entry does). Lifting and activity sessions split so the calendar can
+	// color them differently; volume only ever comes from lifting sets.
 	const dayRows = await d.execute(sql`
 		select ws.date::text as date,
 			count(distinct ws.id)::int as sessions,
+			count(distinct ws.id) filter (where ws.activity_type is null)::int as lift_sessions,
+			array_remove(array_agg(distinct ws.activity_type), null) as activities,
 			coalesce(sum(sv.volume), 0)::float as volume
 		from workout_session ws
 		left join set_volume sv on sv.session_id = ws.id
@@ -163,7 +174,9 @@ export async function getProgress(userId: string): Promise<ProgressData> {
 	const days = (dayRows.rows as Record<string, unknown>[]).map((r) => ({
 		date: r.date as string,
 		sessions: Number(r.sessions),
-		volume: Math.round(Number(r.volume))
+		volume: Math.round(Number(r.volume)),
+		liftSessions: Number(r.lift_sessions),
+		activities: (r.activities as string[] | null) ?? []
 	}));
 
 	const sessions = await listSessions(userId);

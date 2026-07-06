@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { db } from './db';
+import { ensureActivityColumns } from './activity';
 
 /**
  * Read-only history queries (Phase 5). All scoped to the authenticated `userId`.
@@ -24,6 +25,8 @@ export type SessionListItem = {
 	id: string;
 	date: string;
 	title: string | null;
+	activityType: string | null; // set = a non-lifting activity session ("Hoops")
+	durationMin: number | null;
 	exerciseCount: number;
 	setCount: number;
 	volume: number;
@@ -32,8 +35,9 @@ export type SessionListItem = {
 /** Reverse-chronological list of completed sessions with rollup counts + volume. */
 export async function listSessions(userId: string): Promise<SessionListItem[]> {
 	const d = requireDb();
+	await ensureActivityColumns();
 	const res = await d.execute(sql`
-		select ws.id, ws.date, ws.title,
+		select ws.id, ws.date, ws.title, ws.activity_type, ws.duration_min,
 			(select count(*) from session_exercise se where se.session_id = ws.id) as exercise_count,
 			(select count(*) from set_entry s
 			   join session_exercise se on se.id = s.session_exercise_id
@@ -47,6 +51,8 @@ export async function listSessions(userId: string): Promise<SessionListItem[]> {
 		id: r.id as string,
 		date: r.date as string,
 		title: (r.title as string | null) ?? null,
+		activityType: (r.activity_type as string | null) ?? null,
+		durationMin: r.duration_min == null ? null : Number(r.duration_min),
 		exerciseCount: Number(r.exercise_count),
 		setCount: Number(r.set_count),
 		volume: Number(r.volume)
@@ -69,6 +75,8 @@ export type SessionDetail = {
 	date: string;
 	title: string | null;
 	notes: string | null;
+	activityType: string | null;
+	durationMin: number | null;
 	volume: number;
 	exercises: SessionDetailExercise[];
 };
@@ -79,8 +87,9 @@ export async function getSessionDetail(
 	sessionId: string
 ): Promise<SessionDetail | null> {
 	const d = requireDb();
+	await ensureActivityColumns();
 	const head = await d.execute(sql`
-		select ws.id, ws.date, ws.title, ws.notes,
+		select ws.id, ws.date, ws.title, ws.notes, ws.activity_type, ws.duration_min,
 			(select coalesce(sum(sv.volume), 0) from set_volume sv where sv.session_id = ws.id) as volume
 		from workout_session ws
 		where ws.id = ${sessionId} and ws.user_id = ${userId}
@@ -129,6 +138,8 @@ export async function getSessionDetail(
 		date: h.date as string,
 		title: (h.title as string | null) ?? null,
 		notes: (h.notes as string | null) ?? null,
+		activityType: (h.activity_type as string | null) ?? null,
+		durationMin: h.duration_min == null ? null : Number(h.duration_min),
 		volume: Number(h.volume),
 		exercises
 	};
@@ -322,6 +333,10 @@ export type ReviewSession = {
 	title: string | null;
 	source: string;
 	templateId: string | null;
+	// Non-lifting activity session ("Hoops"): activityType set, exercises empty. Lets the
+	// coaching agent tell an activity day from a rest day.
+	activityType: string | null;
+	durationMin: number | null;
 	exercises: ReviewExercise[];
 };
 
@@ -335,9 +350,10 @@ export async function getReviewSessions(
 	opts: { limit?: number; since?: string } = {}
 ): Promise<ReviewSession[]> {
 	const d = requireDb();
+	await ensureActivityColumns();
 	const limit = Math.min(50, Math.max(1, opts.limit ?? 10));
 	const heads = await d.execute(sql`
-		select id, date, title, source, template_id
+		select id, date, title, source, template_id, activity_type, duration_min
 		from workout_session
 		where user_id = ${userId} and status = 'completed'
 			${opts.since ? sql`and date >= ${opts.since}` : sql``}
@@ -392,6 +408,8 @@ export async function getReviewSessions(
 		title: (h.title as string | null) ?? null,
 		source: h.source as string,
 		templateId: (h.template_id as string | null) ?? null,
+		activityType: (h.activity_type as string | null) ?? null,
+		durationMin: h.duration_min == null ? null : Number(h.duration_min),
 		exercises: (exBySession.get(h.id as string) ?? []).map((x) => x.ex)
 	}));
 }

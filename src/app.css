@@ -36,6 +36,9 @@
 	--muscle-legs: #4fb477;
 	--muscle-core: #f0617f;
 
+	/* ---- Activity accent (non-lifting sessions: Hoops, Running…) — one hue for all classes ---- */
+	--activity: #9d6bff;
+
 	/* ---- Type families ---- */
 	--font-display: 'Oswald', system-ui, sans-serif; /* condensed, industrial — headings, labels, buttons */
 	--font-body: 'Barlow', system-ui, sans-serif; /* body, prose */

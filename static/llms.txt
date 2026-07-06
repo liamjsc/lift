@@ -86,6 +86,7 @@ Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
      Arms, Legs, Core; each a positive integer of working sets/week). Returns the merged `{ goals }`.
      Bad group names or non-positive values → 400 `invalid_goals` `{ problems[] }`.
    - `POST /api/import` — batch-import the user's PAST workouts as completed history (onboarding).
+   - `POST /api/activity` — log non-lifting activity sessions (see "Activity sessions" below).
 
 ## Importing a user's past workouts (onboarding)
 
@@ -125,6 +126,31 @@ Rules — same shape as the workout JSON, with two differences:
   { problems[] }`.
 
 Tip: confirm a short summary with the user (how many workouts, the date range) before uploading.
+
+## Activity sessions (non-lifting exercise)
+
+Basketball, running, stretching and similar are their own **classification**, separate from
+weight-room sessions: no exercises or sets, just "this class of activity happened on this date."
+They show in the session log and light the frequency calendar in the activity color.
+
+`POST /api/activity` (Bearer-authed) — a single entry or a batch:
+
+```json
+{ "entries": [
+  { "type": "Hoops", "date": "2026-07-05", "durationMin": 90, "notes": "Sunday run" },
+  { "type": "Hoops", "date": "2026-07-02" }
+] }
+```
+
+- `type` is required — the activity class. It's the user's own free vocabulary: **reuse their
+  existing spelling** (their history shows it as `activityType`) so classes stay consistent.
+- `date` (YYYY-MM-DD) defaults to today; `durationMin` and `notes` are optional.
+- **Idempotent per `(date, type)`** — re-logging the same day is skipped, so backfills are safe
+  to retry. Up to 366 entries per call.
+- Response: `201 { logged, skipped, sessionIds, url:"/progress" }`; malformed →
+  `400 invalid_activity { problems[] }`.
+- `GET /api/sessions` returns these alongside lifting sessions (`activityType` set, `exercises`
+  empty) — an activity day is coaching context, not a progression event.
 
 ## Regimens & Workout Templates (the plan you own and progress)
 

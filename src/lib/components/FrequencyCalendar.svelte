@@ -1,14 +1,16 @@
 <script lang="ts">
 	// GitHub-style workout frequency grid: one column per week (Mon-start, matching the
 	// trend charts' buckets), one row per weekday. Sequential = one hue (molten), light→dark
-	// by that day's volume quartile; a bodyweight-only day still lights up at level 1.
+	// by that day's LIFTING volume quartile; a bodyweight-only day still lights up at level 1.
+	// Non-lifting activity days ("Hoops") render in the single activity hue; a day with both
+	// keeps its lifting shade and gains a corner dot. (v2: per-class colors within a cell.)
 	let {
 		weeks,
 		days,
 		today
 	}: {
 		weeks: string[]; // week-start dates, oldest → newest
-		days: { date: string; sessions: number; volume: number }[];
+		days: { date: string; sessions: number; volume: number; liftSessions: number; activities: string[] }[];
 		today: string; // YYYY-MM-DD in app TZ — cells after this render as future
 	} = $props();
 
@@ -28,8 +30,9 @@
 		return [q(0.25), q(0.5), q(0.75)];
 	});
 
-	function levelOf(d: { sessions: number; volume: number } | undefined): number {
-		if (!d || d.sessions === 0) return 0;
+	type Day = { sessions: number; volume: number; liftSessions: number; activities: string[] };
+	function levelOf(d: Day | undefined): number {
+		if (!d || d.liftSessions === 0) return 0;
 		if (d.volume <= 0) return 1; // bodyweight-only day
 		const [t1, t2, t3] = thresholds;
 		return d.volume <= t1 ? 1 : d.volume <= t2 ? 2 : d.volume <= t3 ? 3 : 4;
@@ -41,13 +44,21 @@
 		return t.toISOString().slice(0, 10);
 	}
 
-	type Cell = { date: string; wi: number; di: number; level: number; future: boolean };
+	type Cell = { date: string; wi: number; di: number; level: number; act: boolean; future: boolean };
 	let cells = $derived.by(() => {
 		const out: Cell[] = [];
 		weeks.forEach((w, wi) => {
 			for (let di = 0; di < 7; di++) {
 				const date = addDays(w, di);
-				out.push({ date, wi, di, level: levelOf(byDate.get(date)), future: date > today });
+				const d = byDate.get(date);
+				out.push({
+					date,
+					wi,
+					di,
+					level: levelOf(d),
+					act: (d?.activities.length ?? 0) > 0,
+					future: date > today
+				});
 			}
 		});
 		return out;
@@ -84,8 +95,13 @@
 			day: 'numeric'
 		});
 		if (!d) return `${date} — rest`;
-		const vol = d.volume > 0 ? `, ${fmtVolume(d.volume)} lb` : '';
-		return `${date} — ${d.sessions} workout${d.sessions > 1 ? 's' : ''}${vol}`;
+		const parts: string[] = [];
+		if (d.liftSessions > 0) {
+			const vol = d.volume > 0 ? `, ${fmtVolume(d.volume)} lb` : '';
+			parts.push(`${d.liftSessions} workout${d.liftSessions > 1 ? 's' : ''}${vol}`);
+		}
+		if (d.activities.length) parts.push(d.activities.join(', '));
+		return `${date} — ${parts.join(' + ')}`;
 	}
 
 	let width = $derived(LEFT + weeks.length * STEP - GAP);
@@ -113,14 +129,28 @@
 					width={CELL}
 					height={CELL}
 					rx="2.5"
-					class={`c l${c.level}`}
+					class={c.level === 0 && c.act ? 'c act' : `c l${c.level}`}
 				>
 					<title>{tipOf(c)}</title>
 				</rect>
+				{#if c.act && c.level > 0}
+					<!-- lifted AND played: keep the lifting shade, mark the activity with a dot -->
+					<circle
+						cx={LEFT + c.wi * STEP + CELL - 3}
+						cy={TOP + c.di * STEP + CELL - 3}
+						r="1.9"
+						class="dot"
+					>
+						<title>{tipOf(c)}</title>
+					</circle>
+				{/if}
 			{/if}
 		{/each}
 	</svg>
 	<div class="legend">
+		<span class="sw act"></span>
+		<span class="lab-t">Activity</span>
+		<span class="lab-t sep">·</span>
 		<span class="lab-t">Less</span>
 		{#each [0, 1, 2, 3, 4] as l}
 			<span class={`sw l${l}`}></span>
@@ -160,6 +190,14 @@
 	.c.l4 {
 		fill: var(--molten);
 	}
+	.c.act {
+		fill: color-mix(in srgb, var(--activity) 62%, var(--surface-2));
+	}
+	.dot {
+		fill: var(--activity);
+		stroke: var(--bg);
+		stroke-width: 0.8;
+	}
 	.legend {
 		display: flex;
 		align-items: center;
@@ -186,6 +224,12 @@
 	}
 	.sw.l4 {
 		background: var(--molten);
+	}
+	.sw.act {
+		background: color-mix(in srgb, var(--activity) 62%, var(--surface-2));
+	}
+	.sep {
+		margin: 0 2px;
 	}
 	.lab-t {
 		font-family: var(--font-mono);

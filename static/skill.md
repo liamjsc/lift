@@ -65,6 +65,14 @@ environment) — do a short review:
 3. Record the review date in the user's notes so next time `since=` picks up only what's new. Talk to
    the user directly (in chat) about what you changed and why.
 
+## Activity sessions (non-lifting exercise)
+Basketball, running, stretching etc. are their own classification — logged via `POST /api/activity`
+(or the `log_activity` MCP tool) as `{ type, date?, durationMin?, notes? }`, no exercises/sets. They
+appear in the session log and frequency calendar in the activity color. The class vocabulary is the
+user's own — **reuse their existing spelling** (sessions show it as `activityType`). Idempotent per
+(date, type), so backfills are retry-safe. Treat activity days as coaching context (fatigue,
+conditioning), not progression events.
+
 ## Where the user's profile lives
 Their durable context — goals, injuries, equipment, preferences, how they like to be coached — lives
 in **the user's own notes** (their project/vault), **not** in lift. Maintain it there and read it to

@@ -261,6 +261,13 @@ export const workoutSession = pgTable(
 		// When loaded from a Workout Template, the template it came from (so the agent can compare
 		// actuals ↔ baseline and history can label it). Null for ad-hoc / agent / imported sessions.
 		templateId: uuid('template_id'),
+		// Non-lifting activity classification ("Hoops", "Running", "Stretching") — free per-user
+		// vocabulary. Null = a weight-room session. Activity sessions carry no session_exercise
+		// rows; they exist for history and the frequency calendar, inserted directly as 'completed'.
+		activityType: text('activity_type'),
+		// Optional activity length in minutes. Lifting sessions derive duration from started/ended
+		// timestamps instead; this is only written for activity sessions.
+		durationMin: integer('duration_min'),
 		startedAt: timestamp('started_at', { withTimezone: true }),
 		endedAt: timestamp('ended_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()

@@ -71,6 +71,13 @@
       "when": 1783285010246,
       "tag": "0009_starred_exercise",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1783364457729,
+      "tag": "0010_activity_sessions",
+      "breakpoints": true
     }
   ]
 }

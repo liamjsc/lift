@@ -1,9 +1,12 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import TrendChart from '$lib/components/TrendChart.svelte';
 	import FrequencyCalendar from '$lib/components/FrequencyCalendar.svelte';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	const p = $derived(data.progress);
+	let showLog = $state(false);
+	let logging = $state(false);
 
 	function fmtDate(d: string): string {
 		const [y, m, day] = d.slice(0, 10).split('-').map(Number);
@@ -32,8 +35,62 @@
 <main>
 	<div class="pagehead">
 		<h1 class="page-title">Progress</h1>
-		<span class="count num">{p.sessions.length} sessions</span>
+		<div class="headright">
+			<span class="count num">{p.sessions.length} sessions</span>
+			<button class="logbtn" onclick={() => (showLog = !showLog)}>
+				{showLog ? '× Close' : '+ Activity'}
+			</button>
+		</div>
 	</div>
+
+	<!-- Quick-log a non-lifting activity ("Hoops", "Running") — lands straight in history + calendar -->
+	{#if showLog}
+		<form
+			class="card logform"
+			method="POST"
+			action="?/logActivity"
+			use:enhance={() => {
+				logging = true;
+				return async ({ update }) => {
+					logging = false;
+					showLog = false;
+					await update();
+				};
+			}}
+		>
+			<div class="lrow">
+				<label>
+					<span>Activity</span>
+					<input name="type" list="activity-types" placeholder="Hoops" required maxlength="40" />
+				</label>
+				<label>
+					<span>Date</span>
+					<input name="date" type="date" value={data.today} max={data.today} required />
+				</label>
+			</div>
+			<div class="lrow">
+				<label>
+					<span>Minutes (optional)</span>
+					<input name="durationMin" type="number" inputmode="numeric" min="1" max="1440" placeholder="60" />
+				</label>
+				<label class="grow">
+					<span>Note (optional)</span>
+					<input name="notes" maxlength="200" placeholder="" />
+				</label>
+			</div>
+			<datalist id="activity-types">
+				{#each data.activityTypes as t (t)}<option value={t}></option>{/each}
+			</datalist>
+			<button class="btn btn--primary" type="submit" disabled={logging}>
+				{logging ? 'Logging…' : 'Log it'}
+			</button>
+			{#if form?.problems}
+				<p class="err">{form.problems.join(' · ')}</p>
+			{:else if form?.duplicate}
+				<p class="err">Already logged for that day.</p>
+			{/if}
+		</form>
+	{/if}
 
 	<!-- Starred exercise trends: weekly totals, volume for loaded lifts / reps for bodyweight -->
 	{#if p.starred.length === 0}
@@ -86,9 +143,14 @@
 								{#if s.title}<span class="title">{s.title}</span>{/if}
 							</div>
 							<div class="stats num">
-								<span>{s.exerciseCount} ex</span>
-								<span>{s.setCount} sets</span>
-								{#if s.volume > 0}<span class="vol">{fmtVolume(s.volume)} lb</span>{/if}
+								{#if s.activityType}
+									<span class="act">{s.activityType}</span>
+									{#if s.durationMin}<span>{s.durationMin} min</span>{/if}
+								{:else}
+									<span>{s.exerciseCount} ex</span>
+									<span>{s.setCount} sets</span>
+									{#if s.volume > 0}<span class="vol">{fmtVolume(s.volume)} lb</span>{/if}
+								{/if}
 							</div>
 							<span class="chev">›</span>
 						</a>
@@ -122,6 +184,70 @@
 		color: var(--chalk-dim);
 		font-size: var(--text-sm);
 		font-weight: 600;
+	}
+	.headright {
+		display: flex;
+		align-items: center;
+		gap: var(--sp-3);
+	}
+	.logbtn {
+		font-family: var(--font-display);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		font-size: var(--text-sm);
+		color: var(--activity);
+		background: none;
+		border: 1px solid color-mix(in srgb, var(--activity) 45%, transparent);
+		border-radius: var(--r-sm);
+		padding: 0.35rem 0.7rem;
+		min-height: var(--tap);
+	}
+	.logbtn:active {
+		background: color-mix(in srgb, var(--activity) 15%, transparent);
+	}
+	.logform {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-3);
+		border-left: 3px solid var(--activity);
+	}
+	.lrow {
+		display: flex;
+		gap: var(--sp-3);
+	}
+	.lrow label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+		flex: 1;
+		min-width: 0;
+	}
+	.lrow label.grow {
+		flex: 1.6;
+	}
+	.lrow label span {
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--chalk-dim);
+		font-weight: 600;
+	}
+	.lrow input {
+		background: var(--surface-2);
+		border: var(--border);
+		border-radius: var(--r-sm);
+		color: var(--chalk);
+		padding: 0.55rem 0.7rem;
+		font-size: var(--text-md, 1rem);
+		min-height: var(--tap);
+		width: 100%;
+	}
+	.err {
+		margin: 0;
+		color: var(--danger);
+		font-size: var(--text-sm);
 	}
 	.section-title {
 		margin: 0 0 var(--sp-2);
@@ -228,6 +354,13 @@
 	.stats .vol {
 		color: var(--chalk);
 		font-weight: 700;
+	}
+	.stats .act {
+		color: var(--activity);
+		font-weight: 700;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
 	}
 	.chev {
 		color: var(--chalk-faint);

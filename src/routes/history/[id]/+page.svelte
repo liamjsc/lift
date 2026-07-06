@@ -30,6 +30,12 @@
 		<h1 class="page-title">{s.title ?? fmtDate(s.date)}</h1>
 		{#if s.title}<span class="sub">{fmtDate(s.date)}</span>{/if}
 	</div>
+	{#if s.activityType}
+		<p class="actline">
+			<span class="actpill">{s.activityType}</span>
+			{#if s.durationMin}<span class="num">{s.durationMin} min</span>{/if}
+		</p>
+	{/if}
 	{#if s.volume > 0}
 		<p class="vol">Total volume: <strong class="num">{fmtVolume(s.volume)} lb</strong></p>
 	{/if}
@@ -88,6 +94,25 @@
 		margin: 0;
 		color: var(--chalk-dim);
 		font-size: var(--text-sm);
+	}
+	.actline {
+		margin: 0;
+		display: flex;
+		align-items: center;
+		gap: var(--sp-2);
+		color: var(--chalk-dim);
+		font-size: var(--text-sm);
+	}
+	.actpill {
+		font-family: var(--font-display);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		font-size: var(--text-xs);
+		color: var(--activity);
+		border: 1px solid color-mix(in srgb, var(--activity) 45%, transparent);
+		border-radius: 999px;
+		padding: 0.15rem 0.6rem;
 	}
 	.vol strong {
 		color: var(--chalk);
