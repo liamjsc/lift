@@ -80,7 +80,7 @@ export function validateActivityInput(body: unknown): { input: ActivityInput } |
 export async function logActivity(
 	userId: string,
 	input: ActivityInput,
-	source: 'manual' | 'agent' = 'manual'
+	source: 'manual' | 'agent' | 'import' = 'manual'
 ): Promise<{ sessionId: string; logged: boolean }> {
 	const d = requireDb();
 	await ensureActivityColumns();

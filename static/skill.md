@@ -34,7 +34,9 @@ it — never ask them to reformat.** Onboarding a new user means:
    catalog (`GET /api/exercises?q=`), and **wire up the app**:
    - create their **regimen** and its **workout templates** (`POST /api/regimens`, `POST /api/templates`),
    - set their weekly **goals** (`POST /api/goals`),
-   - **import** their past workouts as history (`POST /api/import`).
+   - **import** their past training as history (`POST /api/import`) — lifting workouts as
+     exercises+sets, non-lifting history (runs, hoops) as `{ date, activity, durationMin? }`
+     entries in the same batch.
 3. **Interview to close gaps** — only where you're not confident (an unmapped exercise, an unclear
    target, missing weights). Raise your confidence, then commit. Don't over-ask; do the obvious parts
    silently and confirm the whole at the end.

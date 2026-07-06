@@ -48,7 +48,7 @@ const INSTRUCTIONS = `You are connected to **lift**, the user's strength-trainin
 FIRST, orient: call get_sessions and list_regimens to see whether they've used lift before.
 
 ONBOARDING — if they have little/no history or no active regimen, offer to import their training. Ask where it lives (another app's export like Strong/Hevy/FitBod, Apple Health, a spreadsheet, notes, or just what they tell you) and TRANSLATE it into lift's shape yourself — never make them reformat:
-- import_workouts: their PAST sessions become history (each workout needs a date).
+- import_workouts: their PAST training becomes history (each entry needs a date) — lifting workouts as exercises+sets, non-lifting history (runs, hoops) as activity entries in the same batch.
 - create_regimen + create_template: their current plan as one active regimen of named templates ("Mon – Chest & Delts"); each template exercise is a fixed target sets×reps@weight (omit weight for bodyweight; supersetGroup pairs A1/A2).
 - set_goals: weekly set targets per Big-6 group if you know their volume plan.
 Always resolve exercise names with search_exercises first — unknown names are rejected with suggestions.
@@ -111,7 +111,7 @@ const mcpHandler = createMcpHandler(
 		// ----- onboarding: import past workouts -----
 		server.tool(
 			'import_workouts',
-			"Import the user's PAST workouts as completed history (onboarding). You translate their data (from any source) into this shape. Idempotent per (date,title); pass replace:true to overwrite a day.",
+			"Import the user's PAST training as completed history (onboarding). You translate their data (from any source) into this shape. Lifting workouts carry exercises+sets; non-lifting history (runs, hoops) are activity entries — both kinds can share one batch. Idempotent per (date,title) / (date,activity); pass replace:true to overwrite.",
 			{
 				replace: z.boolean().optional(),
 				workouts: z
@@ -119,7 +119,16 @@ const mcpHandler = createMcpHandler(
 						z.object({
 							date: z.string().describe('YYYY-MM-DD — the day it happened (required)'),
 							title: z.string().optional(),
-							exercises: z.array(zExercise)
+							exercises: z
+								.array(zExercise)
+								.optional()
+								.describe('lifting workout — omit for an activity entry'),
+							activity: z
+								.string()
+								.optional()
+								.describe('non-lifting class, e.g. "Running" — instead of exercises'),
+							durationMin: z.number().int().optional().describe('activity length in minutes'),
+							notes: z.string().optional()
 						})
 					)
 					.describe('up to 500 per call')

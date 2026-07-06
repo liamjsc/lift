@@ -2,6 +2,7 @@ import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from './db';
 import { exercise, exerciseAlias, sessionExercise, setEntry, workoutSession } from './db/schema';
+import { logActivity } from './activity';
 
 /**
  * Server-side data + mutation helpers for the active-workout screen (Phase 4 / 4c).
@@ -748,11 +749,15 @@ export type ImportSpec = {
 	workouts: {
 		date: string;
 		title?: string | null;
-		exercises: {
+		exercises?: {
 			name?: string;
 			exerciseId?: string;
 			sets: { weight?: number | string | null; reps?: number | null }[];
 		}[];
+		/** Non-lifting entry ("Hoops", "Running") — mutually exclusive with `exercises`. */
+		activity?: string;
+		durationMin?: number | null;
+		notes?: string | null;
 	}[];
 };
 
@@ -783,10 +788,32 @@ export function validateImportSpec(body: unknown): { spec: ImportSpec } | { prob
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
 			problems.push(`${at}.date is required and must be YYYY-MM-DD (the day the workout happened)`);
 		}
-		if (!Array.isArray(wk.exercises) || wk.exercises.length === 0) {
-			problems.push(`${at}.exercises must be a non-empty array`);
+		// Activity entry (non-lifting): `activity` instead of `exercises`.
+		const activity = typeof wk.activity === 'string' ? wk.activity.trim() : '';
+		if (activity) {
+			if (activity.length > 40) problems.push(`${at}.activity is capped at 40 characters`);
+			if (Array.isArray(wk.exercises) && wk.exercises.length > 0) {
+				problems.push(`${at} is an activity — it can't also carry "exercises"`);
+			}
+			let durationMin: number | null = null;
+			if (wk.durationMin != null) {
+				const n = Number(wk.durationMin);
+				if (!Number.isInteger(n) || n <= 0 || n > 24 * 60) {
+					problems.push(`${at}.durationMin must be a positive integer number of minutes (≤ 1440)`);
+				} else durationMin = n;
+			}
+			workouts.push({
+				date,
+				activity,
+				durationMin,
+				notes: typeof wk.notes === 'string' && wk.notes.trim() ? wk.notes.trim() : null
+			});
+			return;
 		}
-		const exercises: ImportSpec['workouts'][number]['exercises'] = [];
+		if (!Array.isArray(wk.exercises) || wk.exercises.length === 0) {
+			problems.push(`${at}.exercises must be a non-empty array (or pass "activity" for a non-lifting entry)`);
+		}
+		const exercises: NonNullable<ImportSpec['workouts'][number]['exercises']> = [];
 		if (Array.isArray(wk.exercises)) {
 			wk.exercises.forEach((exRaw, k) => {
 				const eat = `${at}.exercises[${k}]`;
@@ -832,7 +859,7 @@ export async function importHistory(
 	const unresolved: { name: string; suggestions: string[] }[] = [];
 	const flagged = new Set<string>();
 	for (const wk of spec.workouts) {
-		for (const ex of wk.exercises) {
+		for (const ex of wk.exercises ?? []) {
 			if (ex.exerciseId || !ex.name) continue;
 			const id = await resolve(ex.name);
 			if (!id && !flagged.has(ex.name.toLowerCase())) {
@@ -849,6 +876,26 @@ export async function importHistory(
 	let setCount = 0;
 	const sessionIds: string[] = [];
 	for (const wk of spec.workouts) {
+		// Activity entry (non-lifting): reuse logActivity — idempotent per (date, type).
+		if (wk.activity) {
+			let r = await logActivity(
+				userId,
+				{ type: wk.activity, date: wk.date, durationMin: wk.durationMin, notes: wk.notes },
+				'import'
+			);
+			if (!r.logged && spec.replace) {
+				await d.delete(workoutSession).where(eq(workoutSession.id, r.sessionId));
+				r = await logActivity(
+					userId,
+					{ type: wk.activity, date: wk.date, durationMin: wk.durationMin, notes: wk.notes },
+					'import'
+				);
+			}
+			sessionIds.push(r.sessionId);
+			if (r.logged) imported++;
+			else skipped++;
+			continue;
+		}
 		const title = wk.title ?? null;
 		const dupe = and(
 			eq(workoutSession.userId, userId),
@@ -876,8 +923,9 @@ export async function importHistory(
 		sessionIds.push(sessionId);
 		imported++;
 
-		for (let i = 0; i < wk.exercises.length; i++) {
-			const ex = wk.exercises[i];
+		const exs = wk.exercises ?? [];
+		for (let i = 0; i < exs.length; i++) {
+			const ex = exs[i];
 			const exId = ex.exerciseId ?? (await resolve(ex.name!));
 			if (!exId) continue; // guaranteed resolved by the pre-pass
 			const se = await d

@@ -6,10 +6,12 @@ import { importHistory, validateImportSpec, UnresolvedExercisesError } from '$li
  * POST /api/import — batch-ingest a user's PAST workouts as completed history. For onboarding: a
  * user's fitness agent transforms their old logs (from anywhere — a Claude project, a Strong/Hevy
  * export, a spreadsheet) into our schema and uploads them in one call. Session/bearer-authed,
- * scoped to the authed user. Idempotent per (date, title); pass `replace:true` to overwrite.
+ * scoped to the authed user. Idempotent per (date, title) / (date, activity); pass `replace:true`
+ * to overwrite.
  *
  * Body: { replace?: boolean, workouts: [ { date:"YYYY-MM-DD", title?, exercises:[ { name,
- *         sets:[ {weight?,reps?} ] } ] } ] }
+ *         sets:[ {weight?,reps?} ] } ] }                         // lifting workout
+ *       | { date, activity:"Running", durationMin?, notes? } ] } // non-lifting activity
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) throw error(401, 'not authenticated');
