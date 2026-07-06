@@ -5,8 +5,8 @@
 
 	let { data, form } = $props();
 	const p = $derived(data.progress);
-	let showLog = $state(false);
-	let logging = $state(false);
+	let showTrack = $state(false);
+	let starring = $state(false);
 
 	function fmtDate(d: string): string {
 		const [y, m, day] = d.slice(0, 10).split('-').map(Number);
@@ -35,77 +35,76 @@
 <main>
 	<div class="pagehead">
 		<h1 class="page-title">Progress</h1>
-		<div class="headright">
-			<span class="count num">{p.sessions.length} sessions</span>
-			<button class="logbtn" onclick={() => (showLog = !showLog)}>
-				{showLog ? '× Close' : '+ Activity'}
-			</button>
-		</div>
+		<span class="count num">{p.sessions.length} sessions</span>
 	</div>
 
-	<!-- Quick-log a non-lifting activity ("Hoops", "Running") — lands straight in history + calendar -->
-	{#if showLog}
-		<form
-			class="card logform"
-			method="POST"
-			action="?/logActivity"
-			use:enhance={() => {
-				logging = true;
-				return async ({ update }) => {
-					logging = false;
-					showLog = false;
-					await update();
-				};
-			}}
-		>
-			<div class="lrow">
-				<label>
-					<span>Activity</span>
-					<input name="type" list="activity-types" placeholder="Hoops" required maxlength="40" />
-				</label>
-				<label>
-					<span>Date</span>
-					<input name="date" type="date" value={data.today} max={data.today} required />
-				</label>
-			</div>
-			<div class="lrow">
-				<label>
-					<span>Minutes (optional)</span>
-					<input name="durationMin" type="number" inputmode="numeric" min="1" max="1440" placeholder="60" />
-				</label>
-				<label class="grow">
-					<span>Note (optional)</span>
-					<input name="notes" maxlength="200" placeholder="" />
-				</label>
-			</div>
-			<datalist id="activity-types">
-				{#each data.activityTypes as t (t)}<option value={t}></option>{/each}
-			</datalist>
-			<button class="btn btn--primary" type="submit" disabled={logging}>
-				{logging ? 'Logging…' : 'Log it'}
+	<!-- Starred exercise trends: weekly totals, volume for loaded lifts / reps for bodyweight.
+	     Star/unstar lives right here (the per-exercise ☆ Track toggle also stays on each
+	     exercise-history page). Activities are posted by the user's agent, not this page. -->
+	<section class="charts">
+		<div class="trendhead">
+			<h2 class="section-title">Trends</h2>
+			<button class="trackbtn" onclick={() => (showTrack = !showTrack)}>
+				{showTrack ? '× Close' : '☆ Track a lift'}
 			</button>
-			{#if form?.problems}
-				<p class="err">{form.problems.join(' · ')}</p>
-			{:else if form?.duplicate}
-				<p class="err">Already logged for that day.</p>
-			{/if}
-		</form>
-	{/if}
-
-	<!-- Starred exercise trends: weekly totals, volume for loaded lifts / reps for bodyweight -->
-	{#if p.starred.length === 0}
-		<div class="card hint">
-			<p>
-				Track a lift here: open it from any session log and tap <strong>☆ Track</strong> — its
-				weekly totals chart on this page.
-			</p>
 		</div>
-	{:else}
-		<section class="charts">
+		{#if showTrack}
+			<form
+				class="card trackform"
+				method="POST"
+				action="?/star"
+				use:enhance={() => {
+					starring = true;
+					return async ({ result, update }) => {
+						starring = false;
+						if (result.type === 'success') showTrack = false;
+						await update();
+					};
+				}}
+			>
+				<label>
+					<span>Exercise</span>
+					<input name="name" list="performed-exercises" placeholder="Bench press" required />
+				</label>
+				<datalist id="performed-exercises">
+					{#each data.exercises as e (e.id)}<option value={e.name}></option>{/each}
+				</datalist>
+				<button class="btn btn--primary" type="submit" disabled={starring}>
+					{starring ? 'Starring…' : '★ Star it'}
+				</button>
+				{#if form?.problems}
+					<p class="err">{form.problems.join(' · ')}</p>
+				{/if}
+			</form>
+		{/if}
+		{#if p.starred.length === 0}
+			<div class="card hint">
+				<p>
+					No starred lifts yet — tap <strong>☆ Track a lift</strong> above and its weekly totals
+					chart here.
+				</p>
+			</div>
+		{:else}
 			{#each p.starred as ex (ex.exerciseId)}
 				<div class="card trend" style:--hue={hueOf(ex.group)}>
 					<div class="thead">
-						<a class="tname" href={`/history/exercise/${ex.exerciseId}`}>{ex.name} ›</a>
+						<div class="tleft">
+							<form
+								method="POST"
+								action="?/unstar"
+								use:enhance={() => {
+									return async ({ update }) => {
+										await update();
+									};
+								}}
+							>
+								<input type="hidden" name="exerciseId" value={ex.exerciseId} />
+								<button class="unstar" type="submit" aria-label={`Untrack ${ex.name}`} title="Untrack">
+									★
+								</button>
+							</form>
+							<a class="tname" href={`/history/exercise/${ex.exerciseId}`}>{ex.name} ›</a>
+						</div>
 						<span class="tlatest num">
 							{fmtVolume(ex.latest)}
 							<span class="tunit">{unitOf(ex.metric)}/wk</span>
@@ -114,8 +113,8 @@
 					<TrendChart weeks={p.weeks} values={ex.values} color={hueOf(ex.group)} unit={unitOf(ex.metric)} />
 				</div>
 			{/each}
-		</section>
-	{/if}
+		{/if}
+	</section>
 
 	<!-- Workout frequency -->
 	<section>
@@ -185,48 +184,42 @@
 		font-size: var(--text-sm);
 		font-weight: 600;
 	}
-	.headright {
+	.trendhead {
 		display: flex;
 		align-items: center;
-		gap: var(--sp-3);
+		justify-content: space-between;
+		gap: var(--sp-2);
 	}
-	.logbtn {
+	.trendhead .section-title {
+		margin: 0;
+	}
+	.trackbtn {
 		font-family: var(--font-display);
 		font-weight: 600;
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
 		font-size: var(--text-sm);
-		color: var(--activity);
+		color: var(--chalk-dim);
 		background: none;
-		border: 1px solid color-mix(in srgb, var(--activity) 45%, transparent);
+		border: 1px solid var(--steel);
 		border-radius: var(--r-sm);
 		padding: 0.35rem 0.7rem;
 		min-height: var(--tap);
 	}
-	.logbtn:active {
-		background: color-mix(in srgb, var(--activity) 15%, transparent);
+	.trackbtn:active {
+		background: var(--surface-2);
 	}
-	.logform {
+	.trackform {
 		display: flex;
 		flex-direction: column;
 		gap: var(--sp-3);
-		border-left: 3px solid var(--activity);
 	}
-	.lrow {
-		display: flex;
-		gap: var(--sp-3);
-	}
-	.lrow label {
+	.trackform label {
 		display: flex;
 		flex-direction: column;
 		gap: 0.3rem;
-		flex: 1;
-		min-width: 0;
 	}
-	.lrow label.grow {
-		flex: 1.6;
-	}
-	.lrow label span {
+	.trackform label span {
 		font-family: var(--font-display);
 		font-size: var(--text-xs);
 		text-transform: uppercase;
@@ -234,7 +227,7 @@
 		color: var(--chalk-dim);
 		font-weight: 600;
 	}
-	.lrow input {
+	.trackform input {
 		background: var(--surface-2);
 		border: var(--border);
 		border-radius: var(--r-sm);
@@ -243,6 +236,25 @@
 		font-size: var(--text-md, 1rem);
 		min-height: var(--tap);
 		width: 100%;
+	}
+	.tleft {
+		display: flex;
+		align-items: center;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.unstar {
+		background: none;
+		border: none;
+		color: var(--chalk-dim);
+		font-size: 1.05rem;
+		line-height: 1;
+		padding: 0 0.4rem 0 0;
+		min-height: var(--tap);
+		min-width: var(--tap);
+	}
+	.unstar:active {
+		color: var(--chalk-faint);
 	}
 	.err {
 		margin: 0;

@@ -208,6 +208,26 @@ export async function starExercise(userId: string, exerciseId: string): Promise<
 	`);
 }
 
+/**
+ * Exercises the user has actually performed (any session), most-frequent first — feeds the
+ * Progress-page star picker, same "your own vocabulary" pattern as listActivityTypes.
+ */
+export async function listPerformedExercises(
+	userId: string
+): Promise<{ id: string; name: string }[]> {
+	const d = requireDb();
+	const res = await d.execute(sql`
+		select e.id, e.name, count(*) as n
+		from session_exercise se
+		join workout_session ws on ws.id = se.session_id
+		join exercise e on e.id = se.exercise_id
+		where ws.user_id = ${userId}
+		group by e.id, e.name
+		order by n desc, e.name asc
+	`);
+	return (res.rows as { id: string; name: string }[]).map((r) => ({ id: r.id, name: r.name }));
+}
+
 /** Unstar an exercise. Idempotent. */
 export async function unstarExercise(userId: string, exerciseId: string): Promise<void> {
 	const d = requireDb();
