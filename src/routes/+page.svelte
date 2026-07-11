@@ -10,16 +10,6 @@
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
 
-	function fmtWhen(iso: string): string {
-		const d = new Date(iso);
-		const h = Math.floor((Date.now() - d.getTime()) / 3.6e6);
-		if (h < 1) return 'just now';
-		if (h < 24) return `${h}h ago`;
-		const days = Math.floor(h / 24);
-		if (days < 7) return `${days}d ago`;
-		return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-	}
-
 	function weekLabel(monday: string): string {
 		const [y, m, dd] = monday.split('-').map(Number);
 		const start = new Date(y, m - 1, dd);
@@ -63,22 +53,6 @@
 
 	<a class="btn btn--primary btn--block start" href="/workout">▸ Start today’s lift</a>
 
-	{#if data.feed && data.feed.length}
-		<section class="coach">
-			<h2 class="section-title">Coach</h2>
-			<div class="notes">
-				{#each data.feed as item (item.id)}
-					<article class="note">
-						<div class="notehead">
-							<span class="who">Coach</span>
-							<span class="when num">{fmtWhen(item.createdAt)}</span>
-						</div>
-						{#if item.body}<p class="notebody">{item.body}</p>{/if}
-					</article>
-				{/each}
-			</div>
-		</section>
-	{/if}
 
 	<section class="progress">
 		<div class="proghead">
@@ -144,44 +118,12 @@
 	.start {
 		margin-top: calc(-1 * var(--sp-1));
 	}
-	.coach .section-title {
-		margin: 0 var(--sp-1) var(--sp-3);
-	}
-	.notes {
-		display: flex;
-		flex-direction: column;
-		gap: var(--sp-2);
-	}
 	.note {
 		background: var(--surface);
 		border: var(--border);
 		border-left: 3px solid var(--molten);
 		border-radius: var(--r-md);
 		padding: var(--sp-3);
-	}
-	.notehead {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		margin-bottom: 0.35rem;
-	}
-	.who {
-		font-family: var(--font-display);
-		text-transform: uppercase;
-		letter-spacing: 0.1em;
-		font-size: var(--text-xs);
-		font-weight: 600;
-		color: var(--molten);
-	}
-	.when {
-		font-size: var(--text-xs);
-		color: var(--chalk-dim);
-	}
-	.notebody {
-		margin: 0;
-		font-size: var(--text-sm);
-		color: var(--chalk);
-		white-space: pre-wrap;
 	}
 	.proghead {
 		display: flex;
