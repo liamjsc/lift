@@ -3,10 +3,11 @@ import type { RequestHandler } from './$types';
 import { getFeed, postFeed } from '$lib/server/templates';
 
 /**
- * GET  /api/feed — the user's coach feed (most recent first).
- * POST /api/feed — post a coach note `{ body, data?, type? }` (author defaults to "coach"). The
- * agent posts its daily evaluation / nudge notes here; the app renders them on Home.
- * Session/bearer-authed.
+ * GET    /api/feed     — the user's coach feed (most recent first).
+ * POST   /api/feed     — post a coach note `{ body, data?, type? }` (author defaults to "coach").
+ * DELETE /api/feed/:id — delete one note (see ./[id]/+server.ts).
+ * The agent posts daily eval / nudge notes here; they surface in the mew digest — the app's Home
+ * no longer renders them. Session/bearer-authed.
  */
 export const GET: RequestHandler = async ({ locals, url }) => {
 	if (!locals.user) throw error(401, 'not authenticated');

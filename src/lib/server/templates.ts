@@ -630,3 +630,12 @@ export async function postFeed(
 		.returning({ id: feedItem.id });
 	return { id: row.id };
 }
+
+export async function deleteFeedItem(userId: string, id: string): Promise<boolean> {
+	const d = requireDb();
+	const rows = await d
+		.delete(feedItem)
+		.where(and(eq(feedItem.userId, userId), eq(feedItem.id, id)))
+		.returning({ id: feedItem.id });
+	return rows.length > 0;
+}
