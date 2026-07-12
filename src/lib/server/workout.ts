@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, max, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, max, notInArray, sql } from 'drizzle-orm';
 import { env } from '$env/dynamic/private';
 import { db } from './db';
 import { exercise, exerciseAlias, sessionExercise, setEntry, workoutSession } from './db/schema';
@@ -132,15 +132,61 @@ export async function startWorkout(userId: string): Promise<void> {
 		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'planned')));
 }
 
-/** Finish the in-progress (active) workout: flip to completed, stamp endedAt. Returns its id. */
+/**
+ * Finish the in-progress (active) workout: prune anything the user never actually did, then flip
+ * to completed and stamp endedAt. Returns its id (null if there was no active session).
+ *
+ * A session started from a queued/template workout pre-fills every planned exercise with
+ * uncompleted sets (completedAt = null). On Finish we drop those un-ticked sets, and any exercise
+ * left with no sets, so a completed session records ONLY what was performed. Without this, the
+ * never-done exercises ride along as completed=false sets and inflate history counts/volume,
+ * fabricate PRs in the post-workout summary, and poison the next session's "previous" pre-fill.
+ */
 export async function finishWorkout(userId: string): Promise<string | null> {
 	const d = requireDb();
-	const rows = await d
+	const active = await d
+		.select({ id: workoutSession.id })
+		.from(workoutSession)
+		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'active')))
+		.orderBy(desc(workoutSession.startedAt))
+		.limit(1);
+	if (!active.length) return null;
+	const sessionId = active[0].id;
+
+	// Drop sets the user never ticked done (pre-filled from the plan/template but not performed).
+	await d.delete(setEntry).where(
+		and(
+			isNull(setEntry.completedAt),
+			inArray(
+				setEntry.sessionExerciseId,
+				d
+					.select({ id: sessionExercise.id })
+					.from(sessionExercise)
+					.where(eq(sessionExercise.sessionId, sessionId))
+			)
+		)
+	);
+
+	// Drop exercises left with no sets (never touched).
+	const withSets = await d
+		.selectDistinct({ id: setEntry.sessionExerciseId })
+		.from(setEntry)
+		.innerJoin(sessionExercise, eq(sessionExercise.id, setEntry.sessionExerciseId))
+		.where(eq(sessionExercise.sessionId, sessionId));
+	const keepIds = withSets.map((r) => r.id);
+	await d.delete(sessionExercise).where(
+		and(
+			eq(sessionExercise.sessionId, sessionId),
+			keepIds.length ? notInArray(sessionExercise.id, keepIds) : undefined
+		)
+	);
+
+	// Flip to completed LAST, so a mid-prune failure leaves the session active and retryable.
+	await d
 		.update(workoutSession)
 		.set({ status: 'completed', endedAt: new Date() })
-		.where(and(eq(workoutSession.userId, userId), eq(workoutSession.status, 'active')))
-		.returning({ id: workoutSession.id });
-	return rows.length ? rows[0].id : null;
+		.where(eq(workoutSession.id, sessionId));
+	return sessionId;
 }
 
 /**
