@@ -992,3 +992,18 @@ export async function importHistory(
 	}
 	return { imported, skipped, sets: setCount, sessionIds };
 }
+
+/**
+ * Delete a workout/activity session and everything under it. Scoped to the owner: the id must
+ * belong to `userId` or nothing is touched. The `session_exercise` → `set_entry` cascade
+ * (onDelete: 'cascade' FKs) drops the child rows, so this one delete cleans the whole session.
+ * Returns true if a row was removed, false if no such session for this user (→ 404).
+ */
+export async function deleteSession(userId: string, sessionId: string): Promise<boolean> {
+	const d = requireDb();
+	const deleted = await d
+		.delete(workoutSession)
+		.where(and(eq(workoutSession.id, sessionId), eq(workoutSession.userId, userId)))
+		.returning({ id: workoutSession.id });
+	return deleted.length > 0;
+}
