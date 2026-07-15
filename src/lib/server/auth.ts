@@ -87,6 +87,10 @@ document.getElementById('no').onclick=()=>decide(false);
 export const auth = betterAuth({
 	baseURL: env.BETTER_AUTH_URL,
 	secret: env.BETTER_AUTH_SECRET,
+	// baseURL (lift-cyan.vercel.app, canonical for MCP connectors) is always trusted; add the
+	// weathertop.dev alias so Discord login / CSRF-origin checks pass when the app is reached at
+	// the new domain. See brain-roadmap weathertop-dns migration plan.
+	trustedOrigins: ['https://lift.weathertop.dev'],
 	database: drizzleAdapter(db, {
 		provider: 'pg',
 		schema: {
