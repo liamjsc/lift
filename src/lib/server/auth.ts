@@ -85,12 +85,22 @@ document.getElementById('no').onclick=()=>decide(false);
 }
 
 export const auth = betterAuth({
-	baseURL: env.BETTER_AUTH_URL,
+	// Multi-origin (2026-07-18): lift answers on BOTH lift-cyan.vercel.app (canonical for MCP
+	// connectors + device pairing) and lift.weathertop.dev. Better Auth derives its route gate
+	// (isAuthPath) AND the OAuth redirect_uri from baseURL — so a SINGLE pinned origin makes every
+	// /api/auth/* route 404 on the OTHER domain, and even past that the redirect_uri + state cookie
+	// would land on a different origin than the callback, breaking Discord login. A DYNAMIC baseURL
+	// resolves per request to the requesting origin when it's allow-listed, keeping each login
+	// flow's state cookie + callback on ONE origin. Requests to lift-cyan resolve to lift-cyan
+	// exactly as before (connectors unaffected); allowedHosts are auto-added to trustedOrigins for
+	// CSRF, so no separate trustedOrigins list is needed. The env.BETTER_AUTH_URL literals below
+	// (device verificationUri, MCP resource) stay pinned to lift-cyan so connector/pairing URLs
+	// don't churn. See brain-roadmap weathertop-dns migration plan.
+	baseURL: {
+		allowedHosts: ['lift-cyan.vercel.app', 'lift.weathertop.dev'],
+		fallback: env.BETTER_AUTH_URL
+	},
 	secret: env.BETTER_AUTH_SECRET,
-	// baseURL (lift-cyan.vercel.app, canonical for MCP connectors) is always trusted; add the
-	// weathertop.dev alias so Discord login / CSRF-origin checks pass when the app is reached at
-	// the new domain. See brain-roadmap weathertop-dns migration plan.
-	trustedOrigins: ['https://lift.weathertop.dev'],
 	database: drizzleAdapter(db, {
 		provider: 'pg',
 		schema: {
