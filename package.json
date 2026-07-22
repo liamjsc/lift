@@ -3,6 +3,9 @@
 	"private": true,
 	"version": "0.0.1",
 	"type": "module",
+	"bin": {
+		"lift-mcp": "./mcp-stdio.mjs"
+	},
 	"scripts": {
 		"dev": "vite dev",
 		"prebuild": "node -e \"require('fs').copyFileSync('scripts/lift-agent.mjs','static/lift-agent.mjs')\"",

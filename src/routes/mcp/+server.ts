@@ -40,7 +40,10 @@ import { logActivity, validateActivityInput } from '$lib/server/activity';
  *
  * Auth: `withMcpAuth` challenges unauthenticated calls (401 → resource-metadata pointer → DCR +
  * auth-code/PKCE), then validates the bearer via Better Auth's `getMcpSession`; the resolved
- * `user.id` is threaded to tools via `authInfo.extra.userId`.
+ * `user.id` is threaded to tools via `authInfo.extra.userId`. M3 (2026-07-22) widened the check:
+ * a bearer that isn't an OIDC-minted MCP token falls back to `getSession`, so the RFC 8628
+ * device-grant session token (lift-agent.mjs / the `lift-mcp` stdio bridge) authenticates `/mcp`
+ * exactly like it already does `/api/*` — one token, both surfaces.
  */
 
 const INSTRUCTIONS = `You are connected to **lift**, the user's strength-training app, as their training copilot. You set lift up from whatever the user already has, keep their plan current, and help them progress. lift is where they tap through the actual workout; you plan and progress it.
@@ -402,13 +405,26 @@ const authedHandler = withMcpAuth(
 	mcpHandler,
 	async (req, bearerToken) => {
 		if (!bearerToken) return undefined;
-		const session = await auth.api.getMcpSession({ headers: req.headers });
+		// OIDC path (M0/M1): opaque MCP access token from the DCR + PKCE flow (claude.ai connector).
+		const mcpSession = await auth.api.getMcpSession({ headers: req.headers });
+		if (mcpSession) {
+			return {
+				token: bearerToken,
+				clientId: mcpSession.clientId ?? 'unknown',
+				scopes: (mcpSession.scopes ?? '').split(' ').filter(Boolean),
+				extra: { userId: mcpSession.userId }
+			};
+		}
+		// Device-flow path (M3): the device grant issues a Better Auth *session* token (the same
+		// bearer the `bearer` plugin already accepts on /api/*). Honoring it here lets the local
+		// stdio bridge (mcp-stdio.mjs) forward to /mcp with no second auth system.
+		const session = await auth.api.getSession({ headers: req.headers });
 		if (!session) return undefined;
 		return {
 			token: bearerToken,
-			clientId: session.clientId ?? 'unknown',
-			scopes: (session.scopes ?? '').split(' ').filter(Boolean),
-			extra: { userId: session.userId }
+			clientId: 'device',
+			scopes: ['lift.read', 'lift.write'],
+			extra: { userId: session.user.id }
 		};
 	},
 	{ required: true, resourceMetadataPath: '/.well-known/oauth-protected-resource' }
