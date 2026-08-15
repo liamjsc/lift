@@ -30,6 +30,7 @@ import {
 import { getGoals, setGoals, validateGoalsInput } from '$lib/server/dashboard';
 import { getReviewSessions } from '$lib/server/history';
 import { logActivity, validateActivityInput } from '$lib/server/activity';
+import { logFreeform, validateFreeformInput } from '$lib/server/freeform';
 
 /**
  * MCP server (M1, 2026-07-01). Streamable-HTTP MCP endpoint at `/mcp` so any Claude client can add
@@ -51,7 +52,7 @@ const INSTRUCTIONS = `You are connected to **lift**, the user's strength-trainin
 FIRST, orient: call get_sessions and list_regimens to see whether they've used lift before.
 
 ONBOARDING — if they have little/no history or no active regimen, offer to import their training. Ask where it lives (another app's export like Strong/Hevy/FitBod, Apple Health, a spreadsheet, notes, or just what they tell you) and TRANSLATE it into lift's shape yourself — never make them reformat:
-- import_workouts: their PAST training becomes history (each entry needs a date) — lifting workouts as exercises+sets, non-lifting history (runs, hoops) as activity entries in the same batch.
+- import_workouts: their PAST training becomes history (each entry needs a date) — lifting workouts as exercises+sets, non-lifting history (runs, hoops) as activity entries, and lifting days they can only describe loosely as freeform entries (muscleGroups + intensity), all in the same batch.
 - create_regimen + create_template: their current plan as one active regimen of named templates ("Mon – Chest & Delts"); each template exercise is a fixed target sets×reps@weight (omit weight for bodyweight; supersetGroup pairs A1/A2).
 - set_goals: weekly set targets per Big-6 group if you know their volume plan.
 Always resolve exercise names with search_exercises first — unknown names are rejected with suggestions.
@@ -59,6 +60,8 @@ Always resolve exercise names with search_exercises first — unknown names are 
 ONGOING — you own progression. The template is the baseline: reps are fixed and WEIGHT is the lever. Read new sessions with get_sessions (each set carries the actuals AND the target it was loaded with). When they cleanly beat a target, nudge_template to bump the weight; hold or deload on an off day; never over-react to one session. To restructure a day (swap/add/remove exercises, re-pair supersets, rename), update_template edits it in place. Queue their next workout with load_template.
 
 ACTIVITIES — non-lifting exercise ("Hoops", "Running", "Stretching") is its own classification: log_activity records it straight to history and the frequency calendar (no exercises/sets). When the user mentions they played/ran/stretched, log it with their usual class name — reuse their existing spelling (get_sessions shows it as activityType) so classes stay consistent. Activity days are context for coaching (fatigue, conditioning), not progression events.
+
+FREEFORM LIFTING — when they lifted but don't have the sets and reps ("did pull-ups and curls last night, biceps and upper back, felt great"), do NOT push them to reconstruct numbers and do NOT log it as an activity (that classification means non-lifting). Call log_activity with muscleGroups instead of type: the Big-6 groups worked plus intensity light|medium|heavy — **default to medium unless they say otherwise**. Everyday words resolve ("biceps"/"lats"/"quads"), and the exercises they named belong in notes. It lands as a completed LIFT day and contributes ESTIMATED sets to that week's rings (light 3 / medium 6 / heavy 9 per group), reported separately from counted sets so nothing fakes a number. get_sessions returns muscleGroups + intensity. Treat these as real work with unknown load — never a progression event (there are no targets to compare) and never a rest day.
 
 Weights are in pounds. Be honest and specific. Keep the user's durable profile (goals, injuries, equipment, preferences) in your own notes and read it to coach — lift stores the plan and the log, not the profile.`;
 
@@ -114,7 +117,7 @@ const mcpHandler = createMcpHandler(
 		// ----- onboarding: import past workouts -----
 		server.tool(
 			'import_workouts',
-			"Import the user's PAST training as completed history (onboarding). You translate their data (from any source) into this shape. Lifting workouts carry exercises+sets; non-lifting history (runs, hoops) are activity entries — both kinds can share one batch. Idempotent per (date,title) / (date,activity); pass replace:true to overwrite.",
+			"Import the user's PAST training as completed history (onboarding). You translate their data (from any source) into this shape. THREE entry kinds, freely mixed in one batch: lifting workouts carry exercises+sets; non-lifting history (runs, hoops) are activity entries; a lifting day whose sets/reps were never recorded is a freeform entry (muscleGroups + intensity). Idempotent per (date,title) / (date,activity) / (date,muscleGroups); pass replace:true to overwrite.",
 			{
 				replace: z.boolean().optional(),
 				workouts: z
@@ -130,6 +133,16 @@ const mcpHandler = createMcpHandler(
 								.string()
 								.optional()
 								.describe('non-lifting class, e.g. "Running" — instead of exercises'),
+							muscleGroups: z
+								.array(z.string())
+								.optional()
+								.describe(
+									'freeform lifting day (sets/reps unknown): Big-6 groups worked — instead of exercises'
+								),
+							intensity: z
+								.enum(['light', 'medium', 'heavy'])
+								.optional()
+								.describe('freeform effort level — defaults to medium'),
 							durationMin: z.number().int().optional().describe('activity length in minutes'),
 							notes: z.string().optional()
 						})
@@ -154,19 +167,53 @@ const mcpHandler = createMcpHandler(
 		// ----- activities (non-lifting sessions) -----
 		server.tool(
 			'log_activity',
-			'Log a non-lifting activity session ("Hoops", "Running", "Stretching") as completed history — it shows in the session log and frequency calendar. Idempotent per (date, type). Reuse the user\'s existing class names.',
+			'Log a session that has no set-by-set detail, as completed history — it shows in the session log and frequency calendar. TWO shapes: (a) pass `type` for a NON-LIFTING activity ("Hoops", "Running", "Stretching"), reusing the user\'s existing class names; (b) pass `muscleGroups` (+ optional `intensity`, default medium) for a FREEFORM LIFTING session — they lifted but don\'t have the sets/reps. Freeform lands as a lift day and feeds estimated weekly sets; an activity does not. Idempotent per (date, type) / (date, muscle groups).',
 			{
-				type: z.string().describe('activity class, e.g. "Hoops" — reuse existing spellings'),
+				type: z
+					.string()
+					.optional()
+					.describe(
+						'NON-LIFTING activity class, e.g. "Hoops" — reuse existing spellings. Omit when passing muscleGroups.'
+					),
+				muscleGroups: z
+					.array(z.string())
+					.optional()
+					.describe(
+						'FREEFORM LIFTING: Big-6 groups worked (Chest, Back, Shoulders, Arms, Legs, Core); everyday words resolve ("biceps" → Arms, "lats" → Back)'
+					),
+				intensity: z
+					.enum(['light', 'medium', 'heavy'])
+					.optional()
+					.describe('freeform effort level — defaults to medium'),
+				title: z.string().optional().describe('freeform only; defaults to "Back + Arms — medium"'),
 				date: z.string().optional().describe('YYYY-MM-DD it happened; omit for today'),
-				durationMin: z.number().int().optional().describe('optional length in minutes'),
-				notes: z.string().optional()
+				durationMin: z.number().int().optional().describe('activity only: length in minutes'),
+				notes: z
+					.string()
+					.optional()
+					.describe('freeform: put the exercises they named here, e.g. "pull-ups, EZ-bar curls"')
 			},
 			async (args, extra) => {
 				const userId = uid(extra);
+				const a = args as Record<string, unknown>;
+				// muscleGroups present → freeform LIFTING session; otherwise a non-lifting activity.
+				if (a.muscleGroups != null || (a.intensity != null && a.type == null)) {
+					const v = validateFreeformInput(args);
+					if ('problems' in v) return fail({ error: 'invalid_freeform', problems: v.problems });
+					const r = await logFreeform(userId, v.input, 'agent');
+					return ok({
+						sessionId: r.sessionId,
+						logged: r.logged,
+						kind: 'freeform',
+						muscleGroups: v.input.muscleGroups,
+						intensity: v.input.intensity,
+						url: '/progress'
+					});
+				}
 				const v = validateActivityInput(args);
 				if ('problems' in v) return fail({ error: 'invalid_activity', problems: v.problems });
 				const r = await logActivity(userId, v.input, 'agent');
-				return ok({ sessionId: r.sessionId, logged: r.logged, url: '/progress' });
+				return ok({ sessionId: r.sessionId, logged: r.logged, kind: 'activity', url: '/progress' });
 			}
 		);
 

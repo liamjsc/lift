@@ -268,6 +268,15 @@ export const workoutSession = pgTable(
 		// Optional activity length in minutes. Lifting sessions derive duration from started/ended
 		// timestamps instead; this is only written for activity sessions.
 		durationMin: integer('duration_min'),
+		// Freeform session (2026-08-15): a LIFTING session logged without set-by-set detail —
+		// a jsonb array of Big-6 group names ("Back", "Arms") plus `intensity`. Null = a normal
+		// session. Like activity sessions these carry no session_exercise rows and are inserted
+		// 'completed', but activity_type stays null because this IS weight-room work: it counts
+		// as a lift day and feeds the rings as ESTIMATED sets. See server/freeform.ts.
+		muscleGroups: jsonb('muscle_groups').$type<string[]>(),
+		// 'light' | 'medium' | 'heavy' — how hard the freeform session was. Null for non-freeform;
+		// absent-but-freeform reads as 'medium' (the assumed default).
+		intensity: text('intensity'),
 		startedAt: timestamp('started_at', { withTimezone: true }),
 		endedAt: timestamp('ended_at', { withTimezone: true }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()

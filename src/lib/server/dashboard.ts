@@ -2,6 +2,7 @@ import { sql, eq } from 'drizzle-orm';
 import { db } from './db';
 import { goal } from './db/schema';
 import { todayString } from './workout';
+import { getFreeformEstimates } from './freeform';
 
 /**
  * Dashboard metrics (the logged-in landing page). All scoped to the authenticated user.
@@ -127,7 +128,15 @@ export function validateGoalsInput(
 	return { goals };
 }
 
-export type Ring = { group: MuscleGroup; sets: number; target: number; pct: number };
+export type Ring = {
+	group: MuscleGroup;
+	sets: number; // counted working sets — real, set-by-set logged work
+	estSets: number; // ESTIMATED sets from freeform sessions (muscle group + intensity), kept
+	// deliberately separate from `sets` so the honest count stays readable
+	target: number;
+	pct: number; // (sets + estSets) / target, capped at 1
+	setsPct: number; // counted-only share of the bar, so the UI can render the estimate distinctly
+};
 export type GroupSeries = {
 	group: MuscleGroup;
 	volume: number[]; // loaded volume (lb) per week, aligned to weeks[]
@@ -184,12 +193,19 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
 	for (const r of data) byGroup.get(r.grp)?.set(r.wk, r);
 
 	const goals = await getGoals(userId);
+	// Freeform sessions (muscle group + intensity, no sets logged) contribute ESTIMATED sets to
+	// this week's rings — otherwise a real training day that wasn't logged set-by-set would read
+	// as a rest day. Estimates ride alongside the counted sets, never merged into them.
+	const estimates = (await getFreeformEstimates(userId, weeks[0])).get(weekStart);
 	const rings: Ring[] = BIG6.map((g) => {
 		const sets = byGroup.get(g)?.get(weekStart)?.sets ?? 0;
+		const estSets = estimates?.get(g) ?? 0;
 		const target = goals[g];
-		return { group: g, sets, target, pct: target > 0 ? Math.min(1, sets / target) : 0 };
+		const pct = target > 0 ? Math.min(1, (sets + estSets) / target) : 0;
+		const setsPct = target > 0 ? Math.min(1, sets / target) : 0;
+		return { group: g, sets, estSets, target, pct, setsPct };
 	});
-	const totalSets = rings.reduce((n, r) => n + r.sets, 0);
+	const totalSets = rings.reduce((n, r) => n + r.sets + r.estSets, 0);
 
 	const series: GroupSeries[] = BIG6.map((g) => {
 		const wkMap = byGroup.get(g)!;

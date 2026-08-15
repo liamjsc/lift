@@ -36,6 +36,15 @@
 			{#if s.durationMin}<span class="num">{s.durationMin} min</span>{/if}
 		</p>
 	{/if}
+	{#if s.muscleGroups?.length}
+		<p class="actline">
+			{#each s.muscleGroups as g (g)}
+				<span class="grppill" style:--g={`var(--muscle-${g.toLowerCase()})`}>{g}</span>
+			{/each}
+			<span class="intpill">{s.intensity ?? 'medium'}</span>
+		</p>
+		<p class="ffnote">Logged without set-by-set detail — muscle groups and effort only.</p>
+	{/if}
 	{#if s.volume > 0}
 		<p class="vol">Total volume: <strong class="num">{fmtVolume(s.volume)} lb</strong></p>
 	{/if}
@@ -113,6 +122,27 @@
 		border: 1px solid color-mix(in srgb, var(--activity) 45%, transparent);
 		border-radius: 999px;
 		padding: 0.15rem 0.6rem;
+	}
+	.grppill {
+		border: 1px solid var(--g);
+		color: var(--g);
+		border-radius: var(--r-pill);
+		padding: 0.15rem 0.6rem;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		font-size: var(--text-xs);
+		font-weight: 700;
+	}
+	.intpill {
+		color: var(--chalk-dim);
+		text-transform: capitalize;
+		font-size: var(--text-sm);
+	}
+	.ffnote {
+		color: var(--chalk-dim);
+		font-size: var(--text-sm);
+		margin: 0;
 	}
 	.vol strong {
 		color: var(--chalk);

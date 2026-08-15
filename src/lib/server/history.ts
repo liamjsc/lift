@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from './db';
 import { ensureActivityColumns } from './activity';
+import { ensureFreeformColumns } from './freeform';
 
 /**
  * Read-only history queries (Phase 5). All scoped to the authenticated `userId`.
@@ -27,6 +28,9 @@ export type SessionListItem = {
 	title: string | null;
 	activityType: string | null; // set = a non-lifting activity session ("Hoops")
 	durationMin: number | null;
+	// set = a freeform LIFTING session (Big-6 groups + light|medium|heavy, no sets logged)
+	muscleGroups: string[] | null;
+	intensity: string | null;
 	exerciseCount: number;
 	setCount: number;
 	volume: number;
@@ -36,8 +40,10 @@ export type SessionListItem = {
 export async function listSessions(userId: string): Promise<SessionListItem[]> {
 	const d = requireDb();
 	await ensureActivityColumns();
+	await ensureFreeformColumns();
 	const res = await d.execute(sql`
 		select ws.id, ws.date, ws.title, ws.activity_type, ws.duration_min,
+			ws.muscle_groups, ws.intensity,
 			(select count(*) from session_exercise se where se.session_id = ws.id) as exercise_count,
 			(select count(*) from set_entry s
 			   join session_exercise se on se.id = s.session_exercise_id
@@ -53,6 +59,8 @@ export async function listSessions(userId: string): Promise<SessionListItem[]> {
 		title: (r.title as string | null) ?? null,
 		activityType: (r.activity_type as string | null) ?? null,
 		durationMin: r.duration_min == null ? null : Number(r.duration_min),
+		muscleGroups: (r.muscle_groups as string[] | null) ?? null,
+		intensity: (r.intensity as string | null) ?? null,
 		exerciseCount: Number(r.exercise_count),
 		setCount: Number(r.set_count),
 		volume: Number(r.volume)
@@ -77,6 +85,8 @@ export type SessionDetail = {
 	notes: string | null;
 	activityType: string | null;
 	durationMin: number | null;
+	muscleGroups: string[] | null;
+	intensity: string | null;
 	volume: number;
 	exercises: SessionDetailExercise[];
 };
@@ -88,8 +98,10 @@ export async function getSessionDetail(
 ): Promise<SessionDetail | null> {
 	const d = requireDb();
 	await ensureActivityColumns();
+	await ensureFreeformColumns();
 	const head = await d.execute(sql`
 		select ws.id, ws.date, ws.title, ws.notes, ws.activity_type, ws.duration_min,
+			ws.muscle_groups, ws.intensity,
 			(select coalesce(sum(sv.volume), 0) from set_volume sv where sv.session_id = ws.id) as volume
 		from workout_session ws
 		where ws.id = ${sessionId} and ws.user_id = ${userId}
@@ -140,6 +152,8 @@ export async function getSessionDetail(
 		notes: (h.notes as string | null) ?? null,
 		activityType: (h.activity_type as string | null) ?? null,
 		durationMin: h.duration_min == null ? null : Number(h.duration_min),
+		muscleGroups: (h.muscle_groups as string[] | null) ?? null,
+		intensity: (h.intensity as string | null) ?? null,
 		volume: Number(h.volume),
 		exercises
 	};
@@ -337,6 +351,11 @@ export type ReviewSession = {
 	// coaching agent tell an activity day from a rest day.
 	activityType: string | null;
 	durationMin: number | null;
+	// Freeform LIFTING session: muscleGroups + intensity set, exercises empty. The coaching agent
+	// should read it as real work with unknown sets/reps — NOT a progression event (no targets to
+	// compare), and NOT a rest day.
+	muscleGroups: string[] | null;
+	intensity: string | null;
 	exercises: ReviewExercise[];
 };
 
@@ -351,9 +370,11 @@ export async function getReviewSessions(
 ): Promise<ReviewSession[]> {
 	const d = requireDb();
 	await ensureActivityColumns();
+	await ensureFreeformColumns();
 	const limit = Math.min(50, Math.max(1, opts.limit ?? 10));
 	const heads = await d.execute(sql`
-		select id, date, title, source, template_id, activity_type, duration_min
+		select id, date, title, source, template_id, activity_type, duration_min,
+			muscle_groups, intensity
 		from workout_session
 		where user_id = ${userId} and status = 'completed'
 			${opts.since ? sql`and date >= ${opts.since}` : sql``}
@@ -410,6 +431,8 @@ export async function getReviewSessions(
 		templateId: (h.template_id as string | null) ?? null,
 		activityType: (h.activity_type as string | null) ?? null,
 		durationMin: h.duration_min == null ? null : Number(h.duration_min),
+		muscleGroups: (h.muscle_groups as string[] | null) ?? null,
+		intensity: (h.intensity as string | null) ?? null,
 		exercises: (exBySession.get(h.id as string) ?? []).map((x) => x.ex)
 	}));
 }

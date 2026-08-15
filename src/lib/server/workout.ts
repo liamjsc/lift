@@ -3,6 +3,7 @@ import { env } from '$env/dynamic/private';
 import { db } from './db';
 import { exercise, exerciseAlias, sessionExercise, setEntry, workoutSession } from './db/schema';
 import { logActivity } from './activity';
+import { logFreeform, validateFreeformInput, type Intensity } from './freeform';
 
 /**
  * Server-side data + mutation helpers for the active-workout screen (Phase 4 / 4c).
@@ -802,6 +803,12 @@ export type ImportSpec = {
 		}[];
 		/** Non-lifting entry ("Hoops", "Running") — mutually exclusive with `exercises`. */
 		activity?: string;
+		/**
+		 * Freeform LIFTING entry — they lifted but the sets/reps weren't recorded. Big-6 group
+		 * names + effort; mutually exclusive with both `exercises` and `activity`.
+		 */
+		muscleGroups?: string[];
+		intensity?: Intensity;
 		durationMin?: number | null;
 		notes?: string | null;
 	}[];
@@ -834,6 +841,28 @@ export function validateImportSpec(body: unknown): { spec: ImportSpec } | { prob
 		if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
 			problems.push(`${at}.date is required and must be YYYY-MM-DD (the day the workout happened)`);
 		}
+		// Freeform LIFTING entry: `muscleGroups` instead of `exercises` (sets/reps unknown).
+		if (wk.muscleGroups != null || wk.muscle_groups != null) {
+			if (Array.isArray(wk.exercises) && wk.exercises.length > 0) {
+				problems.push(`${at} is a freeform session — it can't also carry "exercises"`);
+			}
+			if (typeof wk.activity === 'string' && wk.activity.trim()) {
+				problems.push(`${at} can't be both a freeform lifting session and an "activity"`);
+			}
+			const v = validateFreeformInput(wk);
+			if ('problems' in v) {
+				problems.push(...v.problems.map((pr) => `${at}: ${pr}`));
+				return;
+			}
+			workouts.push({
+				date,
+				title: typeof wk.title === 'string' && wk.title.trim() ? wk.title.trim() : null,
+				muscleGroups: v.input.muscleGroups,
+				intensity: v.input.intensity,
+				notes: v.input.notes
+			});
+			return;
+		}
 		// Activity entry (non-lifting): `activity` instead of `exercises`.
 		const activity = typeof wk.activity === 'string' ? wk.activity.trim() : '';
 		if (activity) {
@@ -857,7 +886,9 @@ export function validateImportSpec(body: unknown): { spec: ImportSpec } | { prob
 			return;
 		}
 		if (!Array.isArray(wk.exercises) || wk.exercises.length === 0) {
-			problems.push(`${at}.exercises must be a non-empty array (or pass "activity" for a non-lifting entry)`);
+			problems.push(
+				`${at}.exercises must be a non-empty array (or "activity" for a non-lifting entry, or "muscleGroups" for a freeform lifting session)`
+			);
 		}
 		const exercises: NonNullable<ImportSpec['workouts'][number]['exercises']> = [];
 		if (Array.isArray(wk.exercises)) {
@@ -922,6 +953,25 @@ export async function importHistory(
 	let setCount = 0;
 	const sessionIds: string[] = [];
 	for (const wk of spec.workouts) {
+		// Freeform LIFTING entry: reuse logFreeform — idempotent per (date, muscle-group set).
+		if (wk.muscleGroups) {
+			const input = {
+				muscleGroups: wk.muscleGroups as never,
+				intensity: wk.intensity ?? ('medium' as Intensity),
+				date: wk.date,
+				title: wk.title ?? null,
+				notes: wk.notes ?? null
+			};
+			let r = await logFreeform(userId, input, 'import');
+			if (!r.logged && spec.replace) {
+				await d.delete(workoutSession).where(eq(workoutSession.id, r.sessionId));
+				r = await logFreeform(userId, input, 'import');
+			}
+			sessionIds.push(r.sessionId);
+			if (r.logged) imported++;
+			else skipped++;
+			continue;
+		}
 		// Activity entry (non-lifting): reuse logActivity — idempotent per (date, type).
 		if (wk.activity) {
 			let r = await logActivity(

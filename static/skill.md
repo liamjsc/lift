@@ -75,6 +75,25 @@ user's own — **reuse their existing spelling** (sessions show it as `activityT
 (date, type), so backfills are retry-safe. Treat activity days as coaching context (fatigue,
 conditioning), not progression events.
 
+## Freeform sessions (lifting without the numbers)
+When the user lifted but can't give you sets and reps ("did pull-ups and curls last night — biceps
+and upper back"), don't make them reconstruct numbers and **don't log it as an activity** (that
+classification means *non-lifting*). Log it as a freeform session: `POST /api/freeform` (or the
+`log_activity` MCP tool with `muscleGroups` instead of `type`) as
+`{ muscleGroups, intensity?, date?, title?, notes? }`.
+
+- `muscleGroups` — the Big-6 groups worked (`Chest`, `Back`, `Shoulders`, `Arms`, `Legs`, `Core`).
+  Everyday words resolve, so pass what the user said: "biceps"/"lats"/"quads"/"abs" all map.
+- `intensity` — `light` | `medium` | `heavy`. **Default to `medium` unless they say otherwise.**
+- Put the exercises they named in `notes` — that detail is worth keeping even without sets.
+- Idempotent per (date, muscle-group set); backdating via `date` is the normal case.
+
+It lands as a completed **lift** day (not an activity) and contributes **estimated** sets to that
+week's rings — `light` 3 / `medium` 6 / `heavy` 9 per group — reported as `estSets`, always separate
+from counted `sets` so nothing fabricates a number. `GET /api/sessions` returns `muscleGroups` +
+`intensity` with `exercises` empty. Treat a freeform day as real work with unknown load: **not** a
+progression event (there are no targets to compare against) and **not** a rest day.
+
 ## Where the user's profile lives
 Their durable context — goals, injuries, equipment, preferences, how they like to be coached — lives
 in **the user's own notes** (their project/vault), **not** in lift. Maintain it there and read it to

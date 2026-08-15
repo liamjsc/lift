@@ -145,6 +145,9 @@
 								{#if s.activityType}
 									<span class="act">{s.activityType}</span>
 									{#if s.durationMin}<span>{s.durationMin} min</span>{/if}
+								{:else if s.muscleGroups?.length}
+									<span class="grp">{s.muscleGroups.join(' + ')}</span>
+									<span class="int">{s.intensity ?? 'medium'}</span>
 								{:else}
 									<span>{s.exerciseCount} ex</span>
 									<span>{s.setCount} sets</span>
@@ -373,6 +376,18 @@
 		font-family: var(--font-display);
 		text-transform: uppercase;
 		letter-spacing: 0.05em;
+	}
+	/* Freeform lifting session: groups worked + effort, in place of the ex/sets/volume rollup. */
+	.stats .grp {
+		color: var(--chalk);
+		font-weight: 700;
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+	}
+	.stats .int {
+		color: var(--chalk-dim);
+		text-transform: capitalize;
 	}
 	.chev {
 		color: var(--chalk-faint);

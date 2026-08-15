@@ -87,6 +87,8 @@ Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
      Bad group names or non-positive values → 400 `invalid_goals` `{ problems[] }`.
    - `POST /api/import` — batch-import the user's PAST workouts as completed history (onboarding).
    - `POST /api/activity` — log non-lifting activity sessions (see "Activity sessions" below).
+   - `POST /api/freeform` — log a LIFTING day whose sets/reps were never recorded (see "Freeform
+     sessions" below).
 
 ## Importing a user's past workouts (onboarding)
 
@@ -118,6 +120,9 @@ Rules — same shape as the workout JSON, with two differences:
 - Each workout needs a **`date`** (`YYYY-MM-DD`, the day it happened) — these become completed history.
 - Send them all in one **`workouts`** array (up to **500** per call; split larger histories).
 - Weights in **pounds**; bodyweight moves omit `weight`. Only `weight` + `reps` per set.
+- **Loosely-remembered lifting days** go in the same array as freeform entries:
+  `{ "date", "muscleGroups": ["Back","Arms"], "intensity"?, "title"?, "notes"? }` — `muscleGroups`
+  instead of `exercises` (see "Freeform sessions" below).
 - **Non-lifting history** (runs, hoops, yoga) goes in the same array as activity entries:
   `{ "date", "activity": "Running", "durationMin"?, "notes"? }` — `activity` instead of
   `exercises` (see "Activity sessions" below).
@@ -155,6 +160,42 @@ They show in the session log and light the frequency calendar in the activity co
   `400 invalid_activity { problems[] }`.
 - `GET /api/sessions` returns these alongside lifting sessions (`activityType` set, `exercises`
   empty) — an activity day is coaching context, not a progression event.
+
+## Freeform sessions (lifting, without the sets and reps)
+
+The user lifted, but the numbers were never recorded — "pull-ups, EZ-bar curls and chin-ups last
+night; biceps and upper back". This is **not** an activity (that classification means non-lifting)
+and it shouldn't be dropped: log it as a **freeform** session — the muscle groups worked and how
+hard, nothing else. It counts as a **lift** day in history and on the frequency calendar.
+
+`POST /api/freeform` (Bearer-authed) — a single entry or a batch:
+
+```json
+{ "entries": [
+  { "muscleGroups": ["Back", "Arms"], "intensity": "medium", "date": "2026-08-14",
+    "notes": "pull-ups, EZ-bar curls, chin-ups" }
+] }
+```
+
+- `muscleGroups` is required — the Big-6 groups (`Chest`, `Back`, `Shoulders`, `Arms`, `Legs`,
+  `Core`). **Pass what the user actually said**: everyday words resolve ("biceps"/"triceps" → Arms,
+  "lats"/"upper back"/"traps" → Back, "quads"/"glutes"/"calves" → Legs, "abs" → Core, "delts" →
+  Shoulders). An unrecognised word → 400 with the Big-6 list, never a silent drop.
+- `intensity` is `light` | `medium` | `heavy`, **default `medium`** — assume it unless the user
+  says otherwise.
+- `date` (YYYY-MM-DD) defaults to today; backdating is the normal case. `title` defaults to
+  `"Back + Arms — medium"`. Put the exercises they named in `notes`.
+- **Idempotent per `(date, muscle-group set)`** — retry-safe; two different group combos on one
+  day both land. Up to 366 entries per call.
+- Response: `201 { logged, skipped, sessionIds, url:"/progress" }`; malformed →
+  `400 invalid_freeform { problems[] }`.
+- **Estimated volume:** a freeform session contributes estimated working sets to that week's Big-6
+  rings — `light` 3, `medium` 6, `heavy` 9 per group. The dashboard reports them as `estSets`,
+  **always separate from counted `sets`**, and draws them as a faded hatched bar segment. Nothing
+  fabricates weight, reps, tonnage or a PR.
+- `GET /api/sessions` returns these alongside normal sessions (`muscleGroups` + `intensity` set,
+  `exercises` empty). Treat a freeform day as real work with unknown load: **not** a progression
+  event (there are no targets to compare) and **not** a rest day.
 
 ## Regimens & Workout Templates (the plan you own and progress)
 
