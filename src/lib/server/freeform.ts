@@ -24,9 +24,9 @@ import { BIG6, isBig6, type MuscleGroup } from './dashboard';
  *    Everyday words ("biceps", "upper back", "quads") are resolved via MUSCLE_ALIASES rather
  *    than rejected — the user says what they did, we map it.
  *  - **Intensity is light|medium|heavy**, defaulting to medium (Liam, 2026-08-15: "Assume
- *    medium unless I correct that"), and converts to an ESTIMATED set count per group. Those
- *    estimates are kept strictly separate from counted sets everywhere downstream — the rings
- *    carry `sets` and `estSets` as different numbers. Nothing fabricates volume, reps or a PR.
+ *    medium unless I correct that"). It's a recorded label for the coach, NOT set math: every
+ *    freeform session counts a flat FREEFORM_SETS_PER_GROUP toward the weekly bars regardless
+ *    of intensity. Nothing fabricates volume, reps or a PR — only a modest set count.
  */
 
 function requireDb() {
@@ -62,16 +62,14 @@ export type Intensity = (typeof INTENSITIES)[number];
 export const DEFAULT_INTENSITY: Intensity = 'medium';
 
 /**
- * Intensity → estimated working sets PER GROUP worked. Calibrated against this app's own
- * default weekly targets (dashboard.DEFAULT_TARGETS ≈ 10–18 sets/group/week over ~2–3 sessions),
- * so a medium freeform day reads as a normal session's worth of work for that group and a
- * week of them lands near target rather than lapping it.
+ * Working sets a freeform session contributes PER GROUP worked, for the weekly bars.
+ * Flat — intensity does NOT scale it (Liam, 2026-08-15: "Log it as 3 sets for the weekly
+ * tracking purposes … Simple", replacing a light-3/medium-6/heavy-9 ladder shipped hours
+ * earlier). Intensity is still recorded and shown as a label; it just isn't set math.
+ * Deliberately conservative: a day with no recorded sets should never out-weigh a day that
+ * was actually logged set-by-set.
  */
-export const INTENSITY_SETS: Record<Intensity, number> = {
-	light: 3,
-	medium: 6,
-	heavy: 9
-};
+export const FREEFORM_SETS_PER_GROUP = 3;
 
 export function isIntensity(v: string): v is Intensity {
 	return (INTENSITIES as readonly string[]).includes(v);
@@ -253,9 +251,9 @@ export async function logFreeform(
 }
 
 /**
- * ESTIMATED sets per Big-6 group from freeform sessions in a date window, keyed by week-start
- * (Monday) — the same week bucketing the dashboard uses. Returned separately from counted sets
- * so the caller can show "6 + ~6 est" and never conflate the two.
+ * Sets per Big-6 group contributed by freeform sessions in a date window, keyed by week-start
+ * (Monday) — the same week bucketing the dashboard uses. FREEFORM_SETS_PER_GROUP per session
+ * per group, so two freeform Back days in one week are 6, not 3.
  */
 export async function getFreeformEstimates(
 	userId: string,
@@ -264,19 +262,17 @@ export async function getFreeformEstimates(
 	const d = requireDb();
 	await ensureFreeformColumns();
 	const res = await d.execute(sql`
-		select to_char(date_trunc('week', date), 'YYYY-MM-DD') as wk,
-			g as grp, coalesce(intensity, ${DEFAULT_INTENSITY}) as intensity
+		select to_char(date_trunc('week', date), 'YYYY-MM-DD') as wk, g as grp
 		from workout_session, jsonb_array_elements_text(muscle_groups) as t(g)
 		where user_id = ${userId} and status = 'completed'
 			and muscle_groups is not null and date >= ${since}
 	`);
 	const byWeek = new Map<string, Map<MuscleGroup, number>>();
-	for (const r of res.rows as { wk: string; grp: string; intensity: string }[]) {
+	for (const r of res.rows as { wk: string; grp: string }[]) {
 		if (!isBig6(r.grp)) continue;
-		const sets = INTENSITY_SETS[isIntensity(r.intensity) ? r.intensity : DEFAULT_INTENSITY];
 		let wk = byWeek.get(r.wk);
 		if (!wk) byWeek.set(r.wk, (wk = new Map()));
-		wk.set(r.grp, (wk.get(r.grp) ?? 0) + sets);
+		wk.set(r.grp, (wk.get(r.grp) ?? 0) + FREEFORM_SETS_PER_GROUP);
 	}
 	return byWeek;
 }

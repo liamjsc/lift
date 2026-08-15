@@ -130,12 +130,12 @@ export function validateGoalsInput(
 
 export type Ring = {
 	group: MuscleGroup;
-	sets: number; // counted working sets — real, set-by-set logged work
-	estSets: number; // ESTIMATED sets from freeform sessions (muscle group + intensity), kept
-	// deliberately separate from `sets` so the honest count stays readable
+	// Working sets this week: sets logged set-by-set PLUS the flat 3-per-group each freeform
+	// session contributes. One number by Liam's call (2026-08-15) — the split-out estimate and
+	// its hatched bar segment shipped and were cut the same day for being over-clever.
+	sets: number;
 	target: number;
-	pct: number; // (sets + estSets) / target, capped at 1
-	setsPct: number; // counted-only share of the bar, so the UI can render the estimate distinctly
+	pct: number;
 };
 export type GroupSeries = {
 	group: MuscleGroup;
@@ -193,19 +193,15 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
 	for (const r of data) byGroup.get(r.grp)?.set(r.wk, r);
 
 	const goals = await getGoals(userId);
-	// Freeform sessions (muscle group + intensity, no sets logged) contribute ESTIMATED sets to
-	// this week's rings — otherwise a real training day that wasn't logged set-by-set would read
-	// as a rest day. Estimates ride alongside the counted sets, never merged into them.
-	const estimates = (await getFreeformEstimates(userId, weeks[0])).get(weekStart);
+	// Freeform sessions (muscle group + intensity, no sets logged) count a flat 3 per group —
+	// otherwise a real training day that wasn't logged set-by-set would read as a rest day.
+	const freeform = (await getFreeformEstimates(userId, weeks[0])).get(weekStart);
 	const rings: Ring[] = BIG6.map((g) => {
-		const sets = byGroup.get(g)?.get(weekStart)?.sets ?? 0;
-		const estSets = estimates?.get(g) ?? 0;
+		const sets = (byGroup.get(g)?.get(weekStart)?.sets ?? 0) + (freeform?.get(g) ?? 0);
 		const target = goals[g];
-		const pct = target > 0 ? Math.min(1, (sets + estSets) / target) : 0;
-		const setsPct = target > 0 ? Math.min(1, sets / target) : 0;
-		return { group: g, sets, estSets, target, pct, setsPct };
+		return { group: g, sets, target, pct: target > 0 ? Math.min(1, sets / target) : 0 };
 	});
-	const totalSets = rings.reduce((n, r) => n + r.sets + r.estSets, 0);
+	const totalSets = rings.reduce((n, r) => n + r.sets, 0);
 
 	const series: GroupSeries[] = BIG6.map((g) => {
 		const wkMap = byGroup.get(g)!;

@@ -189,10 +189,9 @@ hard, nothing else. It counts as a **lift** day in history and on the frequency 
   day both land. Up to 366 entries per call.
 - Response: `201 { logged, skipped, sessionIds, url:"/progress" }`; malformed →
   `400 invalid_freeform { problems[] }`.
-- **Estimated volume:** a freeform session contributes estimated working sets to that week's Big-6
-  rings — `light` 3, `medium` 6, `heavy` 9 per group. The dashboard reports them as `estSets`,
-  **always separate from counted `sets`**, and draws them as a faded hatched bar segment. Nothing
-  fabricates weight, reps, tonnage or a PR.
+- **Weekly tracking:** a freeform session counts a flat **3 working sets per group** toward the
+  week's Big-6 bars, folded into the dashboard's `sets`. Intensity is a recorded label only — it
+  does **not** scale the set count. Nothing fabricates weight, reps, tonnage or a PR.
 - `GET /api/sessions` returns these alongside normal sessions (`muscleGroups` + `intensity` set,
   `exercises` empty). Treat a freeform day as real work with unknown load: **not** a progression
   event (there are no targets to compare) and **not** a rest day.

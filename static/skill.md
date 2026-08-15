@@ -88,10 +88,10 @@ classification means *non-lifting*). Log it as a freeform session: `POST /api/fr
 - Put the exercises they named in `notes` — that detail is worth keeping even without sets.
 - Idempotent per (date, muscle-group set); backdating via `date` is the normal case.
 
-It lands as a completed **lift** day (not an activity) and contributes **estimated** sets to that
-week's rings — `light` 3 / `medium` 6 / `heavy` 9 per group — reported as `estSets`, always separate
-from counted `sets` so nothing fabricates a number. `GET /api/sessions` returns `muscleGroups` +
-`intensity` with `exercises` empty. Treat a freeform day as real work with unknown load: **not** a
+It lands as a completed **lift** day (not an activity) and counts a flat **3 sets per group**
+toward that week's tracking. Intensity is a label you read for context, **not set math** — nothing
+scales off a number the user never gave. `GET /api/sessions` returns `muscleGroups` + `intensity`
+with `exercises` empty. Treat a freeform day as real work with unknown load: **not** a
 progression event (there are no targets to compare against) and **not** a rest day.
 
 ## Where the user's profile lives
