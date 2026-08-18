@@ -32,7 +32,7 @@
 	<nav>
 		<a href="/" class:is-active={active === 'home'}>Home</a>
 		<a href="/workout" class:is-active={active === 'workout'}>Workout</a>
-		<a href="/progress" class:is-active={active === 'progress'}>Progress</a>
+		<a href="/progress" class:is-active={active === 'progress'}>Log</a>
 	</nav>
 	<div class="account">
 		<button

@@ -1,12 +1,28 @@
 <script lang="ts">
+	import { enhance } from '$app/forms';
 	import MuscleBars from '$lib/components/MuscleBars.svelte';
-	import Sparkbars from '$lib/components/Sparkbars.svelte';
+	import TargetTrack from '$lib/components/TargetTrack.svelte';
+	import TrendChart from '$lib/components/TrendChart.svelte';
+	import FrequencyCalendar from '$lib/components/FrequencyCalendar.svelte';
 
-	let { data } = $props();
+	let { data, form } = $props();
 	const d = $derived(data.dashboard);
+	const t = $derived(data.trends);
+
+	let showTrack = $state(false);
+	let starring = $state(false);
 
 	// Muscle hue per group lives in the design tokens; reference it by CSS variable.
 	const hue = (group: string) => `var(--muscle-${group.toLowerCase()})`;
+	function hueOf(group: string | null): string {
+		return group ? hue(group) : 'var(--molten)';
+	}
+	function unitOf(metric: 'volume' | 'reps'): string {
+		return metric === 'volume' ? 'lb' : 'reps';
+	}
+	function fmtVolume(v: number): string {
+		return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
+	}
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
 
@@ -53,24 +69,145 @@
 
 	<a class="btn btn--primary btn--block start" href="/workout">▸ Start today’s lift</a>
 
-
+	<!-- PROGRESS — the main view (2026-08-17). One measure per group: working sets per week
+	     against the weekly target, plus hoops as sessions per week. Below it, the two sections
+	     that used to live on /progress: Favorite Lifts (6 months) and Frequency. -->
 	<section class="progress">
 		<div class="proghead">
 			<h2 class="section-title">Progress · 12 weeks</h2>
-			<span class="note muted">Bodyweight moves count as reps, not pounds.</span>
+			<span class="legend">
+				<span class="key hit"></span>at target
+				<span class="key over"></span>over
+				<span class="key miss"></span>under
+			</span>
 		</div>
-		<div class="grid">
+
+		<div class="tracks card">
 			{#each d.series as s (s.group)}
-				<article class="card pcard" style:--accent={hue(s.group)}>
-					<h3 class="pname">{s.group}</h3>
-					<Sparkbars values={s.volume} color={hue(s.group)} label="Volume" unit=" lb" />
-					{#if s.hasBodyweight}
-						<Sparkbars values={s.bwReps} color="var(--steel-2)" label="Bodyweight reps" />
-					{/if}
+				{@const now = s.sets[s.sets.length - 1] ?? 0}
+				<article class="track" style:--accent={hue(s.group)}>
+					<div class="thead">
+						<h3 class="tname">{s.group}</h3>
+						<span class="hits num" class:strong={s.weeksHit >= s.weeksCounted * 0.7}>
+							hit {s.weeksHit}/{s.weeksCounted}
+						</span>
+						<span class="now num" class:done={now >= s.target}>
+							{now}<span class="tgt">/{s.target}</span>
+						</span>
+					</div>
+					<TargetTrack weeks={d.weeks} values={s.sets} target={s.target} color={hue(s.group)} />
+				</article>
+			{/each}
+
+			{#each d.activities as a (a.type)}
+				{@const now = a.sessions[a.sessions.length - 1] ?? 0}
+				<article class="track activity" style:--accent="var(--activity)">
+					<div class="thead">
+						<h3 class="tname">{a.type}</h3>
+						<span class="hits num">{a.total} in 12 wks</span>
+						<span class="now num">{now}<span class="tgt">&nbsp;this wk</span></span>
+					</div>
+					<TargetTrack weeks={d.weeks} values={a.sessions} color="var(--activity)" />
 				</article>
 			{/each}
 		</div>
+		<p class="foot muted">
+			Sets per week — the same count as the bars above. Freeform sessions count 3 per group;
+			hoops counts sessions, not sets.
+		</p>
 	</section>
+
+	<!-- Favorite Lifts (formerly "Trends"): starred exercises over ~6 months, weekly totals —
+	     volume for loaded lifts, reps for bodyweight moves. This is where load progression shows. -->
+	<section class="charts">
+		<div class="trendhead">
+			<h2 class="section-title">Favorite lifts · 6 months</h2>
+			<button class="trackbtn" onclick={() => (showTrack = !showTrack)}>
+				{showTrack ? '× Close' : '☆ Track a lift'}
+			</button>
+		</div>
+		{#if showTrack}
+			<form
+				class="card trackform"
+				method="POST"
+				action="?/star"
+				use:enhance={() => {
+					starring = true;
+					return async ({ result, update }) => {
+						starring = false;
+						if (result.type === 'success') showTrack = false;
+						await update();
+					};
+				}}
+			>
+				<label>
+					<span>Exercise</span>
+					<input name="name" list="performed-exercises" placeholder="Bench press" required />
+				</label>
+				<datalist id="performed-exercises">
+					{#each data.exercises as e (e.id)}<option value={e.name}></option>{/each}
+				</datalist>
+				<button class="btn btn--primary" type="submit" disabled={starring}>
+					{starring ? 'Starring…' : '★ Star it'}
+				</button>
+				{#if form?.problems}
+					<p class="err">{form.problems.join(' · ')}</p>
+				{/if}
+			</form>
+		{/if}
+		{#if t.starred.length === 0}
+			<div class="card hint">
+				<p>
+					No favorite lifts yet — tap <strong>☆ Track a lift</strong> above and its weekly totals
+					chart here.
+				</p>
+			</div>
+		{:else}
+			{#each t.starred as ex (ex.exerciseId)}
+				<div class="card trend" style:--hue={hueOf(ex.group)}>
+					<div class="xhead">
+						<div class="xleft">
+							<form
+								method="POST"
+								action="?/unstar"
+								use:enhance={() => {
+									return async ({ update }) => {
+										await update();
+									};
+								}}
+							>
+								<input type="hidden" name="exerciseId" value={ex.exerciseId} />
+								<button class="unstar" type="submit" aria-label={`Untrack ${ex.name}`} title="Untrack">
+									★
+								</button>
+							</form>
+							<a class="xname" href={`/history/exercise/${ex.exerciseId}`}>{ex.name} ›</a>
+						</div>
+						<span class="xlatest num">
+							{fmtVolume(ex.latest)}
+							<span class="xunit">{unitOf(ex.metric)}/wk</span>
+						</span>
+					</div>
+					<TrendChart
+						weeks={t.weeks}
+						values={ex.values}
+						color={hueOf(ex.group)}
+						unit={unitOf(ex.metric)}
+					/>
+				</div>
+			{/each}
+		{/if}
+	</section>
+
+	<!-- Frequency (moved from /progress, 2026-08-17) -->
+	<section>
+		<h2 class="section-title">Frequency</h2>
+		<div class="card">
+			<FrequencyCalendar weeks={t.weeks} days={t.days} today={data.today} />
+		</div>
+	</section>
+
+	<a class="loglink" href="/progress">Session log ›</a>
 </main>
 
 <style>
@@ -118,37 +255,69 @@
 	.start {
 		margin-top: calc(-1 * var(--sp-1));
 	}
-	.note {
-		background: var(--surface);
-		border: var(--border);
-		border-left: 3px solid var(--molten);
-		border-radius: var(--r-md);
-		padding: var(--sp-3);
-	}
+
+	/* ---- Progress · 12 weeks ---- */
 	.proghead {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--sp-2);
 		flex-wrap: wrap;
-		margin: 0 var(--sp-1) var(--sp-3);
+		margin: 0 var(--sp-1) var(--sp-2);
 	}
-	.note {
+	.section-title {
+		padding: 0 var(--sp-1);
+	}
+	/* a title that stands alone above a card needs the air; the ones inside a head row don't */
+	section > .section-title {
+		margin: 0 0 var(--sp-2);
+	}
+	.legend {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		font-family: var(--font-mono);
 		font-size: var(--text-xs);
+		color: var(--chalk-faint);
 	}
-	.grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		gap: var(--sp-3);
+	.key {
+		width: 9px;
+		height: 9px;
+		border-radius: 2px;
+		display: inline-block;
+		background: var(--chalk-dim);
 	}
-	.pcard {
-		border-left: 3px solid var(--accent);
-		padding: var(--sp-3);
+	/* neutral ramp on purpose — the encoding is opacity/brightness of the GROUP's own hue,
+	   so the legend must not borrow one group's color and read as that group */
+	.key.hit {
+		background: var(--chalk-dim);
+	}
+	.key.over {
+		background: var(--chalk);
+	}
+	.key.miss {
+		background: color-mix(in srgb, var(--chalk-dim) 42%, transparent);
+	}
+	.legend .key:not(:first-child) {
+		margin-left: 0.5rem;
+	}
+	.tracks {
 		display: flex;
 		flex-direction: column;
-		gap: var(--sp-3);
+		gap: var(--sp-4);
+		padding: var(--sp-4) var(--sp-3);
 	}
-	.pname {
+	.track {
+		border-left: 3px solid var(--accent);
+		padding-left: var(--sp-3);
+	}
+	.thead {
+		display: flex;
+		align-items: baseline;
+		gap: var(--sp-2);
+		margin-bottom: 0.15rem;
+	}
+	.tname {
 		margin: 0;
 		font-family: var(--font-display);
 		text-transform: uppercase;
@@ -156,5 +325,174 @@
 		font-weight: 600;
 		font-size: var(--text-base);
 		color: var(--chalk);
+	}
+	.hits {
+		font-size: var(--text-xs);
+		color: var(--chalk-faint);
+		white-space: nowrap;
+	}
+	/* the one-glance answer to "am I consistent in this group?" */
+	.hits.strong {
+		color: var(--success);
+	}
+	.now {
+		margin-left: auto;
+		font-size: var(--text-base);
+		font-weight: 800;
+		color: var(--chalk);
+		white-space: nowrap;
+	}
+	.now.done {
+		color: var(--success);
+	}
+	.now .tgt {
+		color: var(--chalk-dim);
+		font-weight: 600;
+		font-size: var(--text-xs);
+	}
+	.foot {
+		margin: var(--sp-2) var(--sp-1) 0;
+		font-size: var(--text-xs);
+		color: var(--chalk-faint);
+	}
+
+	/* ---- Favorite lifts ---- */
+	.charts {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-3);
+	}
+	.trendhead {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--sp-2);
+	}
+	.trackbtn {
+		font-family: var(--font-display);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
+		background: none;
+		border: 1px solid var(--steel);
+		border-radius: var(--r-sm);
+		padding: 0.35rem 0.7rem;
+		min-height: var(--tap);
+	}
+	.trackbtn:active {
+		background: var(--surface-2);
+	}
+	.trackform {
+		display: flex;
+		flex-direction: column;
+		gap: var(--sp-3);
+	}
+	.trackform label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.3rem;
+	}
+	.trackform label span {
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		color: var(--chalk-dim);
+		font-weight: 600;
+	}
+	.trackform input {
+		background: var(--surface-2);
+		border: var(--border);
+		border-radius: var(--r-sm);
+		color: var(--chalk);
+		padding: 0.55rem 0.7rem;
+		font-size: var(--text-md, 1rem);
+		min-height: var(--tap);
+		width: 100%;
+	}
+	.trend {
+		border-left: 3px solid var(--hue);
+	}
+	.xhead {
+		display: flex;
+		justify-content: space-between;
+		align-items: baseline;
+		gap: var(--sp-2);
+		margin-bottom: var(--sp-2);
+	}
+	.xleft {
+		display: flex;
+		align-items: center;
+		gap: 0.15rem;
+		min-width: 0;
+	}
+	.unstar {
+		background: none;
+		border: none;
+		color: var(--chalk-dim);
+		font-size: 1.05rem;
+		line-height: 1;
+		padding: 0 0.4rem 0 0;
+		min-height: var(--tap);
+		min-width: var(--tap);
+	}
+	.unstar:active {
+		color: var(--chalk-faint);
+	}
+	.xname {
+		font-family: var(--font-display);
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--chalk);
+		text-decoration: none;
+		min-height: var(--tap);
+		display: inline-flex;
+		align-items: center;
+	}
+	.xname:active {
+		color: var(--chalk-dim);
+	}
+	.xlatest {
+		font-size: var(--text-lg);
+		font-weight: 800;
+		color: var(--chalk);
+		white-space: nowrap;
+	}
+	.xunit {
+		font-size: var(--text-xs);
+		color: var(--chalk-dim);
+		font-weight: 600;
+	}
+	.hint p {
+		margin: 0;
+		color: var(--chalk-dim);
+		font-size: var(--text-sm);
+	}
+	.err {
+		margin: 0;
+		color: var(--danger);
+		font-size: var(--text-sm);
+	}
+	.loglink {
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		font-size: var(--text-sm);
+		font-weight: 600;
+		color: var(--chalk-dim);
+		text-decoration: none;
+		text-align: center;
+		min-height: var(--tap);
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		border: var(--border);
+		border-radius: var(--r-md);
+	}
+	.loglink:active {
+		background: var(--surface-2);
 	}
 </style>

@@ -3,19 +3,27 @@ import { db } from './db';
 import { goal } from './db/schema';
 import { todayString } from './workout';
 import { getFreeformEstimates } from './freeform';
+import { ensureActivityColumns } from './activity';
 
 /**
  * Dashboard metrics (the logged-in landing page). All scoped to the authenticated user.
  *
- * Honest, metric-aware tracking (no faked tonnage for bodyweight work):
- *  - **rings** = working sets per Big-6 muscle group this week vs a target (bodyweight counts).
- *  - **progress charts** = per group over the last 12 weeks: loaded VOLUME (lb, from the
- *    set_volume view — already per-hand ×2 / bodyweight 0) AND bodyweight REPS (Σ reps on
- *    bodyweight sets), so calisthenics show as rep progress, never as 0 or fake pounds.
+ * ONE proxy measure for training, everywhere: **working sets** per Big-6 muscle group, plus
+ * **sessions** for non-lifting activity (Hoops). Liam, 2026-08-17: "a single proxy measure for
+ * activity generally per muscle group, plus hoops … I mostly want to see that I'm consistently
+ * hitting targets, and targets are broadly rising."
+ *  - **rings** = sets per group THIS week vs target (the weekly completion bars).
+ *  - **series** = the same sets metric per week over the last 12 weeks, carrying the target so
+ *    the chart can draw a target line and render anything above it as visible overflow.
+ *  - **activities** = completed non-lifting sessions per week, per class ("Hoops"). No target —
+ *    it's attendance, not prescription.
+ *
+ * Volume (lb) and bodyweight-rep series were the old home charts; they're gone from the home
+ * view (2026-08-17). Per-lift LOAD progression is the Favorite Lifts section (progress.ts),
+ * which is where "targets rising" is legible; sets-vs-target is where consistency is.
  *
  * A set counts once it's actually done: the session is completed (covers imported history) or
  * the set has a completed_at (a checked set in the active session). Planned sets don't count.
- * No schema change — `load_type` routes the metric.
  */
 
 function requireDb() {
@@ -139,9 +147,15 @@ export type Ring = {
 };
 export type GroupSeries = {
 	group: MuscleGroup;
-	volume: number[]; // loaded volume (lb) per week, aligned to weeks[]
-	bwReps: number[]; // bodyweight reps per week
-	hasBodyweight: boolean;
+	sets: number[]; // working sets per week (incl. freeform's flat 3/group), aligned to weeks[]
+	target: number; // current weekly set target — the line the chart draws
+	weeksHit: number; // completed weeks in the window that reached target
+	weeksCounted: number; // completed weeks in the window (excludes the in-progress one)
+};
+export type ActivitySeries = {
+	type: string; // activity class as the user spells it ("Hoops")
+	sessions: number[]; // completed sessions per week, aligned to weeks[]
+	total: number; // sessions across the whole window
 };
 export type DashboardData = {
 	weekStart: string; // current week's Monday (YYYY-MM-DD)
@@ -149,6 +163,7 @@ export type DashboardData = {
 	rings: Ring[];
 	weeks: string[]; // 12 week-start dates, oldest → newest
 	series: GroupSeries[];
+	activities: ActivitySeries[]; // most-frequent class first; empty if none logged
 };
 
 export async function getDashboard(userId: string): Promise<DashboardData> {
@@ -164,19 +179,16 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
 	const weeks = (weekRows.rows as { wk: string }[]).map((r) => r.wk);
 	const weekStart = weeks[weeks.length - 1];
 
-	// Per (group, week): sets, loaded volume, bodyweight reps — for the last 12 weeks.
+	// Per (group, week): working sets — for the last 12 weeks.
 	const rows = await d.execute(sql`
 		select
 			to_char(date_trunc('week', ws.date), 'YYYY-MM-DD') as wk,
 			${BIG6_CASE} as grp,
-			count(*)::int as sets,
-			coalesce(sum(sv.volume), 0)::float as volume,
-			coalesce(sum(case when e.load_type in ('bodyweight','bodyweight_plus') then s.reps else 0 end), 0)::int as bw_reps
+			count(*)::int as sets
 		from set_entry s
 		join session_exercise se on se.id = s.session_exercise_id
 		join workout_session ws on ws.id = se.session_id
 		join exercise e on e.id = se.exercise_id
-		left join set_volume sv on sv.set_entry_id = s.id
 		where ws.user_id = ${userId}
 			and (ws.status = 'completed' or s.completed_at is not null)
 			and ws.date >= (date_trunc('week', ${today}::date) - interval '11 weeks')
@@ -184,31 +196,67 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
 		group by wk, grp
 	`);
 
-	type Row = { wk: string; grp: MuscleGroup; sets: number; volume: number; bw_reps: number };
+	type Row = { wk: string; grp: MuscleGroup; sets: number };
 	const data = rows.rows as Row[];
 
-	// index: group → week → row
-	const byGroup = new Map<MuscleGroup, Map<string, Row>>();
+	// index: group → week → sets
+	const byGroup = new Map<MuscleGroup, Map<string, number>>();
 	for (const g of BIG6) byGroup.set(g, new Map());
-	for (const r of data) byGroup.get(r.grp)?.set(r.wk, r);
+	for (const r of data) byGroup.get(r.grp)?.set(r.wk, r.sets);
 
 	const goals = await getGoals(userId);
 	// Freeform sessions (muscle group + intensity, no sets logged) count a flat 3 per group —
 	// otherwise a real training day that wasn't logged set-by-set would read as a rest day.
-	const freeform = (await getFreeformEstimates(userId, weeks[0])).get(weekStart);
+	// Same rule for every week in the window, not just the current one.
+	const freeform = await getFreeformEstimates(userId, weeks[0]);
+	const setsAt = (g: MuscleGroup, w: string) =>
+		(byGroup.get(g)?.get(w) ?? 0) + (freeform.get(w)?.get(g) ?? 0);
+
 	const rings: Ring[] = BIG6.map((g) => {
-		const sets = (byGroup.get(g)?.get(weekStart)?.sets ?? 0) + (freeform?.get(g) ?? 0);
+		const sets = setsAt(g, weekStart);
 		const target = goals[g];
 		return { group: g, sets, target, pct: target > 0 ? Math.min(1, sets / target) : 0 };
 	});
 	const totalSets = rings.reduce((n, r) => n + r.sets, 0);
 
+	// The current week is still being lived — it can't have "missed" yet, so the hit count is
+	// scored over closed weeks only. The chart still draws the current week's column.
+	const closedWeeks = weeks.slice(0, -1);
 	const series: GroupSeries[] = BIG6.map((g) => {
-		const wkMap = byGroup.get(g)!;
-		const volume = weeks.map((w) => Math.round(wkMap.get(w)?.volume ?? 0));
-		const bwReps = weeks.map((w) => wkMap.get(w)?.bw_reps ?? 0);
-		return { group: g, volume, bwReps, hasBodyweight: bwReps.some((n) => n > 0) };
+		const target = goals[g];
+		return {
+			group: g,
+			sets: weeks.map((w) => setsAt(g, w)),
+			target,
+			weeksHit: closedWeeks.filter((w) => target > 0 && setsAt(g, w) >= target).length,
+			weeksCounted: closedWeeks.length
+		};
 	});
 
-	return { weekStart, totalSets, rings, weeks, series };
+	// Non-lifting activity ("Hoops") per week — attendance, one track alongside the groups.
+	await ensureActivityColumns();
+	const actRows = await d.execute(sql`
+		select ws.activity_type as type,
+			to_char(date_trunc('week', ws.date), 'YYYY-MM-DD') as wk,
+			count(*)::int as n
+		from workout_session ws
+		where ws.user_id = ${userId} and ws.status = 'completed'
+			and ws.activity_type is not null
+			and ws.date >= (date_trunc('week', ${today}::date) - interval '11 weeks')
+		group by ws.activity_type, wk
+	`);
+	const byType = new Map<string, Map<string, number>>();
+	for (const r of actRows.rows as { type: string; wk: string; n: number }[]) {
+		let m = byType.get(r.type);
+		if (!m) byType.set(r.type, (m = new Map()));
+		m.set(r.wk, Number(r.n));
+	}
+	const activities: ActivitySeries[] = [...byType.entries()]
+		.map(([type, m]) => {
+			const sessions = weeks.map((w) => m.get(w) ?? 0);
+			return { type, sessions, total: sessions.reduce((a, b) => a + b, 0) };
+		})
+		.sort((a, b) => b.total - a.total || a.type.localeCompare(b.type));
+
+	return { weekStart, totalSets, rings, weeks, series, activities };
 }

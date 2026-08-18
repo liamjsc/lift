@@ -2,7 +2,7 @@
 	let { data } = $props();
 	const ex = $derived(data.exercise);
 
-	// Star = track on the Progress page. Optimistic; reverts if the server says no.
+	// Star = track in home's Favorite Lifts. Optimistic; reverts if the server says no.
 	let starred = $state(data.starred);
 	let busy = $state(false);
 	async function toggleStar() {

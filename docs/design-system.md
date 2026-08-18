@@ -98,8 +98,12 @@ Big numerals (ring counts, hero stats) go larger per-component but always mono.
 - **`AppHeader.svelte`** — the shared top bar (brand + nav + sign-out). **Use it on every authed
   screen** instead of re-rolling a header, so nav is identical everywhere. `active` highlights the
   tab (molten underline); `showNav={false}` for focused screens.
-- **`MuscleRing` / `Sparkbars`** — dashboard primitives; both read muscle hue via CSS var and use
+- **`MuscleRing` / `MuscleBars`** — dashboard primitives; both read muscle hue via CSS var and use
   `.num` for values. (Ring number is centered with `align-items:center` — never `baseline`.)
+- **`TargetTrack`** — the home Progress track: weekly sets per group, scale anchored to the TARGET
+  (dashed `--chalk-dim` line at a fixed height) rather than to the data. At/above target = hue at
+  full opacity; below = same hue at 0.42; the part above the line = hue mixed 45% with `--chalk`,
+  so exceeding reads as overflow. Never invent a second accent for "good" — opacity carries it.
 
 ---
 

@@ -1,5 +1,5 @@
 <script lang="ts">
-	// Weekly-totals COLUMN chart for one starred exercise (Progress page). Columns, not a
+	// Weekly-totals COLUMN chart for one starred exercise (home → Favorite Lifts). Columns, not a
 	// line: training weeks are sparse, and a line plunging to zero paints a rest week as a
 	// collapse — an absent column just reads "didn't lift". Values align to `weeks`
 	// (week-start Mondays, oldest → newest). Per-slot hover/touch tooltip.

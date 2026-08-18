@@ -1,43 +1,13 @@
-import { redirect, fail } from '@sveltejs/kit';
-import {
-	getProgress,
-	listPerformedExercises,
-	starExercise,
-	unstarExercise
-} from '$lib/server/progress';
-import { todayString, resolveExerciseByName } from '$lib/server/workout';
-import type { PageServerLoad, Actions } from './$types';
+import { redirect } from '@sveltejs/kit';
+import { listSessions } from '$lib/server/history';
+import type { PageServerLoad } from './$types';
 
+// /progress is the SESSION LOG now (2026-08-17). Trends (→ "Favorite Lifts") and Frequency moved
+// to the home page's Progress section, which is the main view; their star/unstar actions moved
+// with them. The route keeps its path so old links and the nav's Log tab still land somewhere.
+// Activity quick-log was removed 2026-07-06 (agents post activities; the app UI logs workouts).
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.user) throw redirect(303, '/login?redirect=/progress');
-	const progress = await getProgress(locals.user.id);
-	const exercises = await listPerformedExercises(locals.user.id);
-	return { progress, today: todayString(), exercises };
-};
-
-// Activity quick-log removed 2026-07-06 (Liam: agents post activities; the app UI logs only
-// workouts). POST /api/activity + MCP log_activity are the write paths.
-export const actions: Actions = {
-	// Star a lift onto this page by name (the picker datalist holds the user's performed lifts,
-	// but any catalog-resolvable name works).
-	star: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login?redirect=/progress');
-		const form = await request.formData();
-		const name = String(form.get('name') ?? '').trim();
-		if (!name) return fail(400, { problems: ['pick an exercise to track'] });
-		const exerciseId = await resolveExerciseByName(name);
-		if (!exerciseId) {
-			return fail(400, { problems: [`"${name}" isn't in the exercise catalog — pick from the list`] });
-		}
-		await starExercise(locals.user.id, exerciseId);
-		return { starred: true };
-	},
-	unstar: async ({ request, locals }) => {
-		if (!locals.user) throw redirect(303, '/login?redirect=/progress');
-		const form = await request.formData();
-		const exerciseId = String(form.get('exerciseId') ?? '');
-		if (!exerciseId) return fail(400, { problems: ['missing exercise'] });
-		await unstarExercise(locals.user.id, exerciseId);
-		return { starred: false };
-	}
+	const sessions = await listSessions(locals.user.id);
+	return { sessions };
 };

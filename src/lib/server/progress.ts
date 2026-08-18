@@ -2,18 +2,19 @@ import { sql } from 'drizzle-orm';
 import { db } from './db';
 import { BIG6_CASE, isBig6, type MuscleGroup } from './dashboard';
 import { todayString } from './workout';
-import { listSessions, type SessionListItem } from './history';
 import { ensureActivityColumns } from './activity';
 
 /**
- * Progress page data (Phase: History → Progress, 2026-07-05). All scoped to the authed user.
+ * Long-horizon progress data — **Favorite Lifts** + **Frequency**, both rendered on the HOME
+ * page's Progress section since 2026-08-17 (they used to live on /progress, which is now just
+ * the session log). 26 weeks / ~6 months, deliberately longer than home's 12-week sets view:
+ * this is where "targets are broadly rising" is legible.
  *
- * Three sections, one module:
- *  - **starred trends** — weekly totals per starred exercise, metric-aware like the dashboard:
+ * Two sections, one load:
+ *  - **starred trends (Favorite Lifts)** — weekly totals per starred exercise, metric-aware:
  *    loaded lifts chart VOLUME (lb, from the set_volume view), bodyweight moves chart REPS
  *    (no faked tonnage). Metric derives from `load_type`, never stored.
  *  - **frequency** — per-day totals for the GitHub-style workout calendar.
- *  - **sessions** — the old History list, re-exported so the page stays one load.
  *
  * A set counts under the same rule as the dashboard: session completed, or the set itself
  * checked off in the active session.
@@ -70,16 +71,15 @@ export type FrequencyDay = {
 	activities: string[]; // distinct activity classes that day ("Hoops"), empty if none
 };
 
-export type ProgressData = {
+export type TrendsData = {
 	weeks: string[]; // week-start (Monday) dates, oldest → newest; last = current week
 	starred: StarredTrend[];
 	days: FrequencyDay[]; // only days with a completed session, within the weeks window
-	sessions: SessionListItem[];
 };
 
 const WEEKS = 26; // half a year of trend + calendar
 
-export async function getProgress(userId: string): Promise<ProgressData> {
+export async function getTrends(userId: string): Promise<TrendsData> {
 	const d = requireDb();
 	await ensureStarredTable();
 	await ensureActivityColumns();
@@ -179,9 +179,7 @@ export async function getProgress(userId: string): Promise<ProgressData> {
 		activities: (r.activities as string[] | null) ?? []
 	}));
 
-	const sessions = await listSessions(userId);
-
-	return { weeks, starred, days, sessions };
+	return { weeks, starred, days };
 }
 
 /** Is this exercise on the user's Progress page? (Exercise-page star toggle reads this.) */

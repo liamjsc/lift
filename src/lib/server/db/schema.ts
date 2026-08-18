@@ -446,7 +446,7 @@ export const feedItem = pgTable(
 );
 
 /**
- * Exercises the user has "starred" onto the Progress page (per-exercise weekly trend charts).
+ * Exercises the user has "starred" into home's Favorite Lifts (per-exercise weekly trends).
  * The metric isn't stored — it derives from the exercise's `load_type` (bodyweight → reps,
  * everything else → volume), same routing the dashboard uses. `order_index` is chart order.
  */
