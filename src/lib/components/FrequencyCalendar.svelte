@@ -4,8 +4,7 @@
 	// by that day's LIFTING volume quartile; a bodyweight-only day still lights up at level 1.
 	// Non-lifting activity days ("Hoops") render in the single activity hue; a day with both
 	// splits the cell diagonally — lifting shade top-left, activity hue bottom-right.
-	// Months are striped behind the cells in two near-identical greys (2026-08-17) so the
-	// boundaries read without extra rules. (Still open for v2: per-class hues, running vs hoops.)
+	// (Still open for v2: per-class hues, e.g. running vs hoops.)
 	let {
 		weeks,
 		days,
@@ -66,29 +65,23 @@
 		return out;
 	});
 
-	// Month bands: consecutive week-columns sharing a month, striped in two near-identical
-	// greys so month boundaries are visible without drawing a single extra line
-	// (Liam, 2026-08-17: "toggle each month between two very close but just different shades
-	// of gray, as the bg color, to indicate changes in the months").
-	type Band = { wi: number; span: number; label: string; alt: boolean };
-	let monthBands = $derived.by(() => {
-		const bands: Band[] = [];
+	let monthLabels = $derived.by(() => {
+		const labels: { wi: number; label: string }[] = [];
+		let last = '';
+		let lastAt = -10;
 		weeks.forEach((w, wi) => {
-			const key = w.slice(0, 7);
-			const prev = bands[bands.length - 1];
-			if (prev && prev.label === key) {
-				prev.span++;
-				return;
+			const m = w.slice(0, 7);
+			if (m !== last && wi - lastAt >= 3) {
+				const [y, mo] = w.split('-').map(Number);
+				labels.push({
+					wi,
+					label: new Date(y, mo - 1, 1).toLocaleDateString(undefined, { month: 'short' })
+				});
+				lastAt = wi;
 			}
-			bands.push({ wi, span: 1, label: key, alt: bands.length % 2 === 1 });
+			last = m;
 		});
-		return bands.map((b) => {
-			const [y, mo] = b.label.split('-').map(Number);
-			return {
-				...b,
-				label: new Date(y, mo - 1, 1).toLocaleDateString(undefined, { month: 'short' })
-			};
-		});
+		return labels;
 	});
 
 	function fmtVolume(v: number): string {
@@ -123,18 +116,8 @@
 
 <div class="cal">
 	<svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Workout frequency calendar">
-		{#each monthBands as m (m.wi)}
-			<rect
-				x={LEFT + m.wi * STEP - GAP / 2}
-				y="1"
-				width={m.span * STEP}
-				height={height - 2}
-				rx="3"
-				class={m.alt ? 'mband alt' : 'mband'}
-			/>
-			{#if m.span >= 2}
-				<text x={LEFT + m.wi * STEP} y="10" class="lab">{m.label}</text>
-			{/if}
+		{#each monthLabels as m}
+			<text x={LEFT + m.wi * STEP} y="10" class="lab">{m.label}</text>
 		{/each}
 		{#each DAY_LABELS as d}
 			<text x="0" y={TOP + d.di * STEP + CELL - 2} class="lab">{d.label}</text>
@@ -202,14 +185,6 @@
 		font-family: var(--font-mono);
 		font-size: 9.5px;
 		fill: var(--chalk-faint);
-	}
-	/* two near-identical greys — the boundary should register, not announce itself */
-	.mband {
-		fill: var(--chalk);
-		opacity: 0.018;
-	}
-	.mband.alt {
-		opacity: 0.055;
 	}
 	.c.l0 {
 		fill: var(--surface-2);

@@ -71,7 +71,7 @@
 
 	<!-- PROGRESS — the main view (2026-08-17). One measure per group: working sets per week
 	     against the weekly target, plus hoops as sessions per week. Below it, the two sections
-	     that used to live on /progress: Favorite Lifts (6 months) and Frequency. -->
+	     that used to live on /progress: Frequency, then Favorite Lifts (6 months). -->
 	<section class="progress">
 		<div class="proghead">
 			<h2 class="section-title">Progress · 12 weeks</h2>
@@ -115,6 +115,14 @@
 			Sets per week — the same count as the bars above. Freeform sessions count 3 per group;
 			hoops counts sessions, not sets.
 		</p>
+	</section>
+
+	<!-- Frequency (moved from /progress, 2026-08-17; sits above Favorite Lifts per Liam, 2026-08-18) -->
+	<section>
+		<h2 class="section-title">Frequency</h2>
+		<div class="card">
+			<FrequencyCalendar weeks={t.weeks} days={t.days} today={data.today} />
+		</div>
 	</section>
 
 	<!-- Favorite Lifts (formerly "Trends"): starred exercises over ~6 months, weekly totals —
@@ -197,14 +205,6 @@
 				</div>
 			{/each}
 		{/if}
-	</section>
-
-	<!-- Frequency (moved from /progress, 2026-08-17) -->
-	<section>
-		<h2 class="section-title">Frequency</h2>
-		<div class="card">
-			<FrequencyCalendar weeks={t.weeks} days={t.days} today={data.today} />
-		</div>
 	</section>
 
 	<a class="loglink" href="/progress">Session log ›</a>
