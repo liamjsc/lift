@@ -43,6 +43,11 @@ list — callers normalize to our schema, we don't guess at variant formats.
 - Auth: `src/lib/server/auth.ts` (Better Auth: Discord + `bearer` + `deviceAuthorization`).
   Session resolved into `locals` in `hooks.server.ts`; `/api/auth/*` owned by Better Auth.
 - Agent API: `src/routes/api/workouts/+server.ts` + `src/routes/api/exercises/+server.ts`.
+- Meal log (macros): `src/lib/server/meals.ts` → `/api/meals` (+ `[id]` PATCH/DELETE), MCP
+  `log_meals`/`get_meals`/`update_meal`/`delete_meal`, day view at `/meals`. **The agent estimates
+  the macros** — there is no food database here; lift stores the user's raw words next to the
+  agent's numbers and totals the day. `meal.batch_id` is a stub for prepped-batch reconciliation
+  (deferred, nothing writes it).
 - Reference CLI: `scripts/lift-agent.mjs`.
 
 See the vault for product context: `projects/workout-tracker/` (brief, plan, agent-integration spec).

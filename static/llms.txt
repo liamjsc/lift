@@ -89,6 +89,9 @@ Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
    - `POST /api/activity` — log non-lifting activity sessions (see "Activity sessions" below).
    - `POST /api/freeform` — log a LIFTING day whose sets/reps were never recorded (see "Freeform
      sessions" below).
+   - `POST /api/meals` · `GET /api/meals?from=&to=` · `PATCH`/`DELETE /api/meals/:id` — the meal
+     log (see "Meals and macros" below). YOU supply the macro estimate; lift stores it next to the
+     user's own words.
 
 ## Importing a user's past workouts (onboarding)
 
@@ -195,6 +198,51 @@ hard, nothing else. It counts as a **lift** day in history and on the frequency 
 - `GET /api/sessions` returns these alongside normal sessions (`muscleGroups` + `intensity` set,
   `exercises` empty). Treat a freeform day as real work with unknown load: **not** a progression
   event (there are no targets to compare) and **not** a rest day.
+
+## Meals and macros (you do the estimating)
+
+The user says what they ate in plain English — "quarter pound ground beef burrito for lunch, three
+ice cream sandwiches after dinner". **You** turn that into numbers: lift has no food database and
+does no lookup. It stores their exact words in `description` and the calories + protein/carbs/fat
+grams **you** estimate alongside them, then totals the day against their targets.
+
+`POST /api/meals` (Bearer-authed) — one meal or a batch (up to 100):
+
+```json
+{ "meals": [
+  { "date": "2026-09-08", "slot": "lunch",
+    "description": ".25 lb 85/15 ground beef & black bean burrito, mexican cheese, flour tortilla",
+    "calories": 620, "proteinG": 34, "carbsG": 48, "fatG": 30,
+    "items": [
+      { "name": "85/15 ground beef", "qty": "0.25 lb", "calories": 280, "proteinG": 19, "fatG": 22 },
+      { "name": "flour tortilla", "qty": "1 large", "calories": 210, "proteinG": 6, "carbsG": 36 }
+    ] }
+] }
+```
+
+- `description` is **required** and is the durable record — the user's own words, kept verbatim.
+  The macros are your estimate *of* that description and are meant to be revised.
+- `slot` is a **free-text label** ("breakfast", "dessert", "midnight snack"), not an enum. `date`
+  (YYYY-MM-DD) defaults to today. `notes` is optional.
+- `calories`, `proteinG`, `carbsG`, `fatG` are all optional/nullable — a meal logged with no numbers
+  is still a logged meal. Accepts `protein_g`/`protein` spellings too. `items` is your itemized
+  breakdown (`name`, `qty?` free text, plus the same macro fields) — include it so a later
+  correction has something to start from.
+- **Estimate; don't interrogate.** When they're vague ("not-huge plate of chicken, potatoes and
+  broccoli"), use typical portions. A rough estimate logged beats a precise one they never gave.
+- **NOT idempotent** — repeat calls add entries (two identical snacks in a day are two real snacks).
+  Read `GET /api/meals` before re-logging a day.
+- Response: `201 { logged, mealIds, url:"/meals" }`; malformed → `400 invalid_meals { problems[] }`.
+
+Reading and correcting:
+- `GET /api/meals?from=&to=` — days (newest first), each `{ date, meals[], totals }`, plus the
+  user's `targets` (protein g/day and kcal/day, as ranges). Omit both params for today.
+- `PATCH /api/meals/:id` — only the fields you send change; send `null` to CLEAR a macro. Use it to
+  revise your own estimate; only change `description` if the user corrects the food itself.
+- `DELETE /api/meals/:id` — remove a mis-log or a duplicate.
+
+The user sees the day at `/meals` (label + their words + the macro line + a day total vs target),
+and today's protein/calories on the home page.
 
 ## Regimens & Workout Templates (the plan you own and progress)
 

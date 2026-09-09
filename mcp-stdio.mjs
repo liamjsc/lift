@@ -4,7 +4,7 @@
  *
  * A THIN BRIDGE, not a second tool catalog: this process is a stdio MCP *server* to the local
  * client and an MCP *client* of the hosted `/mcp` (streamable HTTP). It forwards `tools/list`
- * and `tools/call` verbatim, injecting the device-flow bearer — so the 19 tool schemas and the
+ * and `tools/call` verbatim, injecting the device-flow bearer — so the 23 tool schemas and the
  * server `instructions` live only in the deployed route and are reflected here live (a tool
  * added server-side appears in Claude Code with no client release).
  *

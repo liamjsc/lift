@@ -26,6 +26,13 @@
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
 
+	// Today's fuel (2026-09-09) — protein first, calories second, nothing else. The day view and
+	// the meal descriptions live at /meals; this card is a glance, not a second dashboard.
+	const n = $derived(data.nutrition.totals);
+	const nt = $derived(data.nutritionTargets);
+	const fuelPct = (v: number, max: number) => `${Math.min(100, Math.round((v / max) * 100))}%`;
+	const fmtG = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+
 	function weekLabel(monday: string): string {
 		const [y, m, dd] = monday.split('-').map(Number);
 		const start = new Date(y, m - 1, dd);
@@ -68,6 +75,32 @@
 	</section>
 
 	<a class="btn btn--primary btn--block start" href="/workout">▸ Start today’s lift</a>
+
+	<!-- Today's fuel — protein vs target, calories under it. Full day at /meals. -->
+	<a class="card fuel" href="/meals">
+		<div class="fhead">
+			<span class="label">Today’s fuel</span>
+			<span class="fmore">{n.meals ? `${n.meals} logged` : 'Nothing logged'} ›</span>
+		</div>
+		<div class="frow">
+			<span class="fbig num" class:hit={n.proteinG >= nt.proteinG.min}>
+				{fmtG(n.proteinG)}<span class="funit">g protein</span>
+			</span>
+			<span class="ftgt num">/{nt.proteinG.min}–{nt.proteinG.max}</span>
+		</div>
+		<div class="ftrack">
+			<div
+				class="ffill"
+				class:hit={n.proteinG >= nt.proteinG.min}
+				style:width={fuelPct(n.proteinG, nt.proteinG.max)}
+			></div>
+		</div>
+		<div class="fcal num">
+			{n.calories.toLocaleString()}<span class="ftgt">
+				/{nt.calories.min.toLocaleString()}–{nt.calories.max.toLocaleString()} kcal</span
+			>
+		</div>
+	</a>
 
 	<!-- PROGRESS — the main view (2026-08-17). One measure per group: working sets per week
 	     against the weekly target, plus hoops as sessions per week. Below it, the two sections
@@ -254,6 +287,72 @@
 	}
 	.start {
 		margin-top: calc(-1 * var(--sp-1));
+	}
+
+	/* ---- Today's fuel (2026-09-09) ---- */
+	.fuel {
+		display: block;
+		text-decoration: none;
+		color: inherit;
+	}
+	.fhead {
+		display: flex;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: var(--sp-3);
+	}
+	.fmore {
+		font-family: var(--font-display);
+		text-transform: uppercase;
+		letter-spacing: 0.08em;
+		font-size: var(--text-xs);
+		color: var(--chalk-dim);
+	}
+	.frow {
+		display: flex;
+		align-items: baseline;
+		gap: var(--sp-2);
+		margin-top: var(--sp-2);
+	}
+	.fbig {
+		font-size: var(--text-xl);
+		font-weight: 600;
+		color: var(--chalk-dim);
+		line-height: 1.1;
+	}
+	.fbig.hit {
+		color: var(--success);
+	}
+	.funit {
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
+		margin-left: 0.3rem;
+	}
+	.ftgt {
+		font-size: var(--text-sm);
+		color: var(--chalk-faint);
+	}
+	.ftrack {
+		height: 8px;
+		margin-top: var(--sp-2);
+		background: var(--surface-2);
+		border-radius: var(--r-pill);
+		overflow: hidden;
+	}
+	.ffill {
+		height: 100%;
+		background: var(--success);
+		opacity: 0.42; /* under target — opacity carries it, no second accent */
+		border-radius: var(--r-pill);
+		transition: width 0.45s var(--ease);
+	}
+	.ffill.hit {
+		opacity: 1;
+	}
+	.fcal {
+		margin-top: var(--sp-2);
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
 	}
 
 	/* ---- Progress · 12 weeks ---- */

@@ -45,7 +45,36 @@ export const GET: RequestHandler = async ({ url }) => {
 			nudgeTemplate: { method: 'PATCH', path: '/api/templates/:id/progress', auth: 'bearer' },
 			reorderTemplates: { method: 'POST', path: '/api/regimens/:id/reorder', auth: 'bearer' },
 			loadTemplate: { method: 'POST', path: '/api/templates/:id/load', auth: 'bearer' },
-			reviewSessions: { method: 'GET', path: '/api/sessions?since=&limit=', auth: 'bearer' }
+			reviewSessions: { method: 'GET', path: '/api/sessions?since=&limit=', auth: 'bearer' },
+			logMeals: { method: 'POST', path: '/api/meals', auth: 'bearer' },
+			getMeals: { method: 'GET', path: '/api/meals?from=&to=', auth: 'bearer' },
+			updateMeal: { method: 'PATCH', path: '/api/meals/:id', auth: 'bearer' },
+			deleteMeal: { method: 'DELETE', path: '/api/meals/:id', auth: 'bearer' }
+		},
+		mealSchema: {
+			_: 'The CALLER estimates the macros — lift has no food database and does no lookup. It stores the user\'s own words next to your numbers and totals the day.',
+			meals: [
+				{
+					description: "string, REQUIRED — what the user said they ate, in their words (kept verbatim)",
+					slot: "string, optional — free-text label ('breakfast', 'midnight snack'), not an enum",
+					date: 'YYYY-MM-DD (optional, defaults to today — the day it was eaten)',
+					calories: 'number kcal (optional/null — YOUR estimate)',
+					proteinG: 'number grams (optional/null — YOUR estimate)',
+					carbsG: 'number grams (optional/null)',
+					fatG: 'number grams (optional/null)',
+					items: [
+						{
+							name: 'string',
+							qty: "string, free text — '0.25 lb', '3', '1 cup'",
+							calories: 'number (optional)',
+							proteinG: 'number (optional)',
+							carbsG: 'number (optional)',
+							fatG: 'number (optional)'
+						}
+					],
+					notes: 'string (optional)'
+				}
+			]
 		},
 		templateSchema: {
 			regimenId: 'string (from GET/POST /api/regimens)',

@@ -7,21 +7,26 @@ import {
 	unstarExercise
 } from '$lib/server/progress';
 import { hasCompletedSessions, todayString, resolveExerciseByName } from '$lib/server/workout';
+import { getTodayNutrition, NUTRITION_TARGETS } from '$lib/server/meals';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	if (!locals.user) throw redirect(303, '/login?redirect=/');
-	const [dashboard, trends, hasHistory, exercises] = await Promise.all([
+	const [dashboard, trends, hasHistory, exercises, nutrition] = await Promise.all([
 		getDashboard(locals.user.id),
 		getTrends(locals.user.id),
 		hasCompletedSessions(locals.user.id),
-		listPerformedExercises(locals.user.id)
+		listPerformedExercises(locals.user.id),
+		getTodayNutrition(locals.user.id)
 	]);
 	return {
 		dashboard,
 		trends,
 		hasHistory,
 		exercises,
+		// Today's fuel — a two-line card, not a second dashboard. The day view lives at /meals.
+		nutrition,
+		nutritionTargets: NUTRITION_TARGETS,
 		today: todayString(),
 		name: locals.user.name ?? locals.user.email ?? ''
 	};

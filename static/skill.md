@@ -94,6 +94,31 @@ scales off a number the user never gave. `GET /api/sessions` returns `muscleGrou
 with `exercises` empty. Treat a freeform day as real work with unknown load: **not** a
 progression event (there are no targets to compare against) and **not** a rest day.
 
+## Meal log (macros — you do the estimating)
+The user tells you what they ate in plain English; **you** turn it into numbers. lift has no food
+database and does no lookup: `POST /api/meals` (or the `log_meals` MCP tool) stores their exact
+words in `description` alongside the calories + protein/carbs/fat grams **you** estimate.
+
+```json
+{ "meals": [
+  { "date": "2026-09-08", "slot": "lunch",
+    "description": ".25 lb 85/15 ground beef & black bean burrito, mexican cheese, flour tortilla",
+    "calories": 620, "proteinG": 34, "carbsG": 48, "fatG": 30,
+    "items": [ { "name": "85/15 ground beef", "qty": "0.25 lb", "calories": 280, "proteinG": 19 } ] }
+] }
+```
+
+- `description` is the **durable record** — their words, kept verbatim. Your macros are an estimate
+  *of* it and are revisable: `PATCH /api/meals/:id` (`update_meal`) changes only the fields you send.
+- `slot` is a **free-text label** ("breakfast", "midnight snack"), not an enum. `date` defaults to today.
+- Estimate from typical portions when they're vague ("not-huge plate of chicken, potatoes and
+  broccoli"). **Never interrogate them for grams or brands** — a rough estimate logged beats a
+  precise one they never gave. Any macro you truly can't call may be `null`.
+- Put your breakdown in `items` so a later correction has something to start from.
+- **NOT idempotent** — repeat calls add entries. `GET /api/meals?from=&to=` (`get_meals`) returns
+  days with per-day totals + the user's targets; `DELETE /api/meals/:id` removes a mis-log.
+- The user sees the day at `/meals`, and today's protein/calories vs target on home.
+
 ## Where the user's profile lives
 Their durable context — goals, injuries, equipment, preferences, how they like to be coached — lives
 in **the user's own notes** (their project/vault), **not** in lift. Maintain it there and read it to

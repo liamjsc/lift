@@ -31,6 +31,16 @@ import { getGoals, setGoals, validateGoalsInput } from '$lib/server/dashboard';
 import { getReviewSessions } from '$lib/server/history';
 import { logActivity, validateActivityInput } from '$lib/server/activity';
 import { logFreeform, validateFreeformInput } from '$lib/server/freeform';
+import {
+	logMeals,
+	listMealDays,
+	updateMeal,
+	deleteMeal,
+	validateMealInput,
+	validateMealPatch,
+	NUTRITION_TARGETS,
+	type MealInput
+} from '$lib/server/meals';
 
 /**
  * MCP server (M1, 2026-07-01). Streamable-HTTP MCP endpoint at `/mcp` so any Claude client can add
@@ -62,6 +72,8 @@ ONGOING — you own progression. The template is the baseline: reps are fixed an
 ACTIVITIES — non-lifting exercise ("Hoops", "Running", "Stretching") is its own classification: log_activity records it straight to history and the frequency calendar (no exercises/sets). When the user mentions they played/ran/stretched, log it with their usual class name — reuse their existing spelling (get_sessions shows it as activityType) so classes stay consistent. Activity days are context for coaching (fatigue, conditioning), not progression events.
 
 FREEFORM LIFTING — when they lifted but don't have the sets and reps ("did pull-ups and curls last night, biceps and upper back, felt great"), do NOT push them to reconstruct numbers and do NOT log it as an activity (that classification means non-lifting). Call log_activity with muscleGroups instead of type: the Big-6 groups worked plus intensity light|medium|heavy — **default to medium unless they say otherwise**. Everyday words resolve ("biceps"/"lats"/"quads"), and the exercises they named belong in notes. It lands as a completed LIFT day and counts a flat 3 sets per group toward that week's tracking — intensity is a recorded label for you to read, NOT set math, so nothing scales off a number the user never gave. get_sessions returns muscleGroups + intensity. Treat these as real work with unknown load — never a progression event (there are no targets to compare) and never a rest day.
+
+MEALS / MACROS — the user tells you what they ate in plain English; YOU turn it into numbers. lift has NO food database and does NO lookup: log_meals stores their exact words alongside the calories + protein/carbs/fat grams **you** estimate, so the estimate is yours to own and yours to revise. Log as they mention it (one entry per meal or snack; "slot" is a free-text label — "breakfast", "midnight snack"), estimate from typical portions when they are vague ("not-huge plate of chicken, potatoes and broccoli"), and put the itemized breakdown in "items" so a later correction has something to work from. Never interrogate them for grams or brands — a rough estimate logged beats a precise one they never gave. get_meals reads a date range with per-day totals against their targets; update_meal revises an estimate (or the description) and delete_meal removes a mis-log. Repeat log_meals calls ADD entries — they are NOT idempotent, so check get_meals before re-logging a day.
 
 Weights are in pounds. Be honest and specific. Keep the user's durable profile (goals, injuries, equipment, preferences) in your own notes and read it to coach — lift stores the plan and the log, not the profile.`;
 
@@ -422,6 +434,114 @@ const mcpHandler = createMcpHandler(
 			async (args, extra) => {
 				const r = await loadTemplate(uid(extra), args.id as string);
 				return r ? ok({ sessionId: r.sessionId, status: 'planned', url: '/workout' }) : fail({ error: 'template_not_found' });
+			}
+		);
+
+		// ----- meals / macros (the agent estimates; lift stores + totals) -----
+		server.tool(
+			'log_meals',
+			"Log what the user ate. YOU OWN THE MACRO ESTIMATE: lift has no food database and does no lookup — read their plain-English description and supply calories + protein/carbs/fat grams yourself. Store their OWN WORDS verbatim in `description` (that is the durable record; your macros are an estimate and are revisable with update_meal). One entry per meal or snack; `slot` is a free-text label ('breakfast', 'midnight snack'), `date` defaults to today. Estimate from typical portions rather than asking for grams. NOT idempotent — repeat calls add more entries; read get_meals first if you might be re-logging a day.",
+			{
+				meals: z
+					.array(
+						z.object({
+							description: z
+								.string()
+								.describe("what the user said they ate, in THEIR words — kept verbatim"),
+							slot: z
+								.string()
+								.optional()
+								.describe("free-text label: 'breakfast', 'lunch', 'dessert', 'midnight snack'"),
+							date: z.string().optional().describe('YYYY-MM-DD it was eaten; omit for today'),
+							calories: z.number().nullable().optional().describe('your kcal estimate; null if you truly cannot say'),
+							proteinG: z.number().nullable().optional().describe('protein grams — the number that matters most here'),
+							carbsG: z.number().nullable().optional(),
+							fatG: z.number().nullable().optional(),
+							items: z
+								.array(
+									z.object({
+										name: z.string(),
+										qty: z.string().optional().describe("free text: '0.25 lb', '3', '1 cup'"),
+										calories: z.number().nullable().optional(),
+										proteinG: z.number().nullable().optional(),
+										carbsG: z.number().nullable().optional(),
+										fatG: z.number().nullable().optional()
+									})
+								)
+								.optional()
+								.describe('how you got to the totals — the itemized breakdown, so a later correction can start from it'),
+							notes: z.string().optional()
+						})
+					)
+					.describe('one or more meals, up to 100 per call')
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const raw = (args as { meals?: unknown[] }).meals;
+				if (!Array.isArray(raw) || raw.length === 0)
+					return fail({ error: 'invalid_meals', problems: ['"meals" must be a non-empty array'] });
+				if (raw.length > 100)
+					return fail({ error: 'invalid_meals', problems: ['"meals" is capped at 100 per call'] });
+				const problems: string[] = [];
+				const inputs: MealInput[] = [];
+				raw.forEach((m, i) => {
+					const v = validateMealInput(m);
+					if ('problems' in v) problems.push(...v.problems.map((p) => `meals[${i}]: ${p}`));
+					else inputs.push(v.input);
+				});
+				if (problems.length) return fail({ error: 'invalid_meals', problems });
+				const r = await logMeals(userId, inputs, 'agent');
+				return ok({ logged: r.logged, mealIds: r.mealIds, url: '/meals' });
+			}
+		);
+		server.tool(
+			'get_meals',
+			"Read the user's logged meals for a date range, grouped by day with per-day totals (calories + protein/carbs/fat) and their daily targets. Use it before re-logging a day (log_meals is not idempotent), to answer 'how much protein have I had?', and to find the mealId to correct.",
+			{
+				from: z.string().optional().describe('YYYY-MM-DD start of range; defaults to `to`'),
+				to: z.string().optional().describe('YYYY-MM-DD end of range; defaults to today')
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const a = args as { from?: string; to?: string };
+				for (const [name, v] of [['from', a.from], ['to', a.to]] as const) {
+					if (v != null && !/^\d{4}-\d{2}-\d{2}$/.test(v))
+						return fail({ error: 'invalid_range', problems: [`"${name}" must be YYYY-MM-DD`] });
+				}
+				const days = await listMealDays(userId, { from: a.from, to: a.to });
+				return ok({ days, targets: NUTRITION_TARGETS });
+			}
+		);
+		server.tool(
+			'update_meal',
+			"Correct a logged meal (get its id from get_meals). Only the fields you send change; send null to CLEAR a macro. Revising your own estimate is the normal case — the description is what the user said, so only change it if they correct the food itself.",
+			{
+				id: z.string().describe('mealId from get_meals'),
+				description: z.string().optional(),
+				slot: z.string().nullable().optional(),
+				date: z.string().optional().describe('YYYY-MM-DD — move it to another day'),
+				calories: z.number().nullable().optional(),
+				proteinG: z.number().nullable().optional(),
+				carbsG: z.number().nullable().optional(),
+				fatG: z.number().nullable().optional(),
+				notes: z.string().nullable().optional()
+			},
+			async (args, extra) => {
+				const userId = uid(extra);
+				const { id, ...rest } = args as Record<string, unknown>;
+				const v = validateMealPatch(rest);
+				if ('problems' in v) return fail({ error: 'invalid_meal', problems: v.problems });
+				const meal = await updateMeal(userId, id as string, v.patch);
+				return meal ? ok({ meal, url: '/meals' }) : fail({ error: 'meal_not_found' });
+			}
+		);
+		server.tool(
+			'delete_meal',
+			'Delete a logged meal (get its id from get_meals) — mis-logged, or logged twice. To fix numbers, prefer update_meal.',
+			{ id: z.string().describe('mealId from get_meals') },
+			async (args, extra) => {
+				const deleted = await deleteMeal(uid(extra), args.id as string);
+				return deleted ? ok({ deleted: true }) : fail({ error: 'meal_not_found' });
 			}
 		);
 

@@ -464,3 +464,51 @@ export const starredExercise = pgTable(
 	},
 	(t) => [primaryKey({ columns: [t.userId, t.exerciseId] })]
 );
+
+/**
+ * Meal log (2026-09-09) — plain-language macro tracking. The user tells their agent what they
+ * ate; the agent translates it into rows here. TWO things are stored side by side and they are
+ * NOT equivalent:
+ *  - `description` — the user's OWN WORDS ("not-huge plate of chicken, potatoes and broccoli").
+ *    This is the durable record. It never gets rewritten by a re-estimate.
+ *  - `calories` / `protein_g` / `carbs_g` / `fat_g` (+ optional itemized `items`) — the AGENT's
+ *    ESTIMATE of that description. lift does no food-database lookup; it stores and totals what
+ *    the agent supplies, and any of them may be null (an unestimated meal still counts as a
+ *    logged meal). Estimates are revisable — PATCH /api/meals/:id.
+ *
+ * `slot` is a free-text label ("breakfast", "midnight snack"), not an enum — Liam eats on no
+ * schedule and a closed vocabulary would just force lies. `order_index` keeps a day's meals in
+ * the order they were logged, since free-text slots can't be sorted meaningfully.
+ *
+ * `batch_id` is a deliberate stub for prepped-batch reconciliation (log "2 lb ground beef +
+ * beans + onion burrito filling" once, attribute portions across several days, then check the
+ * per-meal estimates against the batch's harder total). Nothing writes it yet and there is no
+ * `meal_batch` table — the column exists so that feature is additive, not a migration of history.
+ */
+export const meal = pgTable(
+	'meal',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		date: date('date').notNull(), // local day it was eaten (app TZ), not an instant
+		slot: text('slot'), // free text: 'breakfast' | 'midnight snack' | null
+		description: text('description').notNull(), // raw natural language — the durable record
+		calories: integer('calories'),
+		proteinG: numeric('protein_g', { precision: 6, scale: 1 }),
+		carbsG: numeric('carbs_g', { precision: 6, scale: 1 }),
+		fatG: numeric('fat_g', { precision: 6, scale: 1 }),
+		// [{ name, qty?, calories?, proteinG?, carbsG?, fatG? }] — how the agent got to the totals.
+		items: jsonb('items').$type<Record<string, unknown>[]>(),
+		notes: text('notes'),
+		// Prepped-batch reconciliation stub — see the table comment. No FK until the feature lands.
+		batchId: uuid('batch_id'),
+		// Order within the day (insertion order); free-text slots don't sort.
+		orderIndex: integer('order_index').notNull().default(0),
+		source: text('source').notNull().default('agent'), // 'agent' | 'manual' | 'import'
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
+	},
+	(t) => [index('meal_user_date_idx').on(t.userId, t.date)]
+);
