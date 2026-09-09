@@ -181,12 +181,12 @@
 	.big {
 		font-size: var(--text-2xl);
 		font-weight: 600;
-		color: var(--chalk-dim);
+		color: var(--chalk); /* the number is the hero even when it's short of target */
 		line-height: 1.1;
 	}
 	.mid {
 		font-size: var(--text-lg);
-		color: var(--chalk-dim);
+		color: var(--chalk);
 	}
 	.big.hit,
 	.mid.hit {

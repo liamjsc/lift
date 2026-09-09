@@ -317,7 +317,7 @@
 	.fbig {
 		font-size: var(--text-xl);
 		font-weight: 600;
-		color: var(--chalk-dim);
+		color: var(--chalk); /* the number is the hero even when it's short of target */
 		line-height: 1.1;
 	}
 	.fbig.hit {
