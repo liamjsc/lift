@@ -4,7 +4,7 @@ Mobile-first PWA for tracking strength workouts. SvelteKit (TS/runes) + Drizzle/
 Better Auth (Discord) on Vercel. Single live Neon DB (no dev/prod split) — **changes hit real
 data, so migrate deliberately** (additive migrations run without asking; for genuinely
 data-destroying ops, take a backup / dry-run first rather than pausing for sign-off).
-`npm run check` + `npm run build` before pushing; Vercel auto-deploys `master`.
+`npm run check`, `npm test`, and `npm run build` before pushing; Vercel auto-deploys `master`.
 
 **Design:** the look & feel is the **"Iron & Chalk"** system — see [`docs/design-system.md`](docs/design-system.md).
 Tokens live in `src/app.css`; build all UI from `var(--token)` (never raw hex), numbers get `.num`
