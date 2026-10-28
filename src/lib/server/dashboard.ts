@@ -166,6 +166,56 @@ export type DashboardData = {
 	activities: ActivitySeries[]; // most-frequent class first; empty if none logged
 };
 
+/** Logged working sets for one Big-6 group in one week (keyed by its Monday). */
+export type WeekGroupSets = { wk: string; grp: MuscleGroup; sets: number };
+
+/**
+ * The home page's numbers. `weeks` runs oldest → newest and its last entry is the current week.
+ * `freeform` is getFreeformEstimates' week → group → sets.
+ */
+export function setsVsTarget(
+	weeks: string[],
+	logged: WeekGroupSets[],
+	freeform: Map<string, Map<MuscleGroup, number>>,
+	goals: Record<MuscleGroup, number>
+): { rings: Ring[]; totalSets: number; series: GroupSeries[] } {
+	const weekStart = weeks[weeks.length - 1];
+
+	// index: group → week → sets
+	const byGroup = new Map<MuscleGroup, Map<string, number>>();
+	for (const g of BIG6) byGroup.set(g, new Map());
+	for (const r of logged) byGroup.get(r.grp)?.set(r.wk, r.sets);
+
+	// Freeform sessions (muscle group + intensity, no sets logged) count a flat 3 per group —
+	// otherwise a real training day that wasn't logged set-by-set would read as a rest day.
+	// Same rule for every week in the window, not just the current one.
+	const setsAt = (g: MuscleGroup, w: string) =>
+		(byGroup.get(g)?.get(w) ?? 0) + (freeform.get(w)?.get(g) ?? 0);
+
+	const rings: Ring[] = BIG6.map((g) => {
+		const sets = setsAt(g, weekStart);
+		const target = goals[g];
+		return { group: g, sets, target, pct: target > 0 ? Math.min(1, sets / target) : 0 };
+	});
+	const totalSets = rings.reduce((n, r) => n + r.sets, 0);
+
+	// The current week is still being lived — it can't have "missed" yet, so the hit count is
+	// scored over closed weeks only. The chart still draws the current week's column.
+	const closedWeeks = weeks.slice(0, -1);
+	const series: GroupSeries[] = BIG6.map((g) => {
+		const target = goals[g];
+		return {
+			group: g,
+			sets: weeks.map((w) => setsAt(g, w)),
+			target,
+			weeksHit: closedWeeks.filter((w) => target > 0 && setsAt(g, w) >= target).length,
+			weeksCounted: closedWeeks.length
+		};
+	});
+
+	return { rings, totalSets, series };
+}
+
 export async function getDashboard(userId: string): Promise<DashboardData> {
 	const d = requireDb();
 	const today = todayString();
@@ -196,42 +246,14 @@ export async function getDashboard(userId: string): Promise<DashboardData> {
 		group by wk, grp
 	`);
 
-	type Row = { wk: string; grp: MuscleGroup; sets: number };
-	const data = rows.rows as Row[];
-
-	// index: group → week → sets
-	const byGroup = new Map<MuscleGroup, Map<string, number>>();
-	for (const g of BIG6) byGroup.set(g, new Map());
-	for (const r of data) byGroup.get(r.grp)?.set(r.wk, r.sets);
-
 	const goals = await getGoals(userId);
-	// Freeform sessions (muscle group + intensity, no sets logged) count a flat 3 per group —
-	// otherwise a real training day that wasn't logged set-by-set would read as a rest day.
-	// Same rule for every week in the window, not just the current one.
 	const freeform = await getFreeformEstimates(userId, weeks[0]);
-	const setsAt = (g: MuscleGroup, w: string) =>
-		(byGroup.get(g)?.get(w) ?? 0) + (freeform.get(w)?.get(g) ?? 0);
-
-	const rings: Ring[] = BIG6.map((g) => {
-		const sets = setsAt(g, weekStart);
-		const target = goals[g];
-		return { group: g, sets, target, pct: target > 0 ? Math.min(1, sets / target) : 0 };
-	});
-	const totalSets = rings.reduce((n, r) => n + r.sets, 0);
-
-	// The current week is still being lived — it can't have "missed" yet, so the hit count is
-	// scored over closed weeks only. The chart still draws the current week's column.
-	const closedWeeks = weeks.slice(0, -1);
-	const series: GroupSeries[] = BIG6.map((g) => {
-		const target = goals[g];
-		return {
-			group: g,
-			sets: weeks.map((w) => setsAt(g, w)),
-			target,
-			weeksHit: closedWeeks.filter((w) => target > 0 && setsAt(g, w) >= target).length,
-			weeksCounted: closedWeeks.length
-		};
-	});
+	const { rings, totalSets, series } = setsVsTarget(
+		weeks,
+		rows.rows as WeekGroupSets[],
+		freeform,
+		goals
+	);
 
 	// Non-lifting activity ("Hoops") per week — attendance, one track alongside the groups.
 	await ensureActivityColumns();

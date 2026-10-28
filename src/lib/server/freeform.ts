@@ -267,8 +267,15 @@ export async function getFreeformEstimates(
 		where user_id = ${userId} and status = 'completed'
 			and muscle_groups is not null and date >= ${since}
 	`);
+	return freeformSetsByWeek(res.rows as { wk: string; grp: string }[]);
+}
+
+/** One row per (freeform session, group worked) → sets per group per week-start. */
+export function freeformSetsByWeek(
+	rows: { wk: string; grp: string }[]
+): Map<string, Map<MuscleGroup, number>> {
 	const byWeek = new Map<string, Map<MuscleGroup, number>>();
-	for (const r of res.rows as { wk: string; grp: string }[]) {
+	for (const r of rows) {
 		if (!isBig6(r.grp)) continue;
 		let wk = byWeek.get(r.wk);
 		if (!wk) byWeek.set(r.wk, (wk = new Map()));
