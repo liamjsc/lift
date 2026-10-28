@@ -16,7 +16,6 @@
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file=.env scripts/migrate.mjs",
-		"db:push": "drizzle-kit push",
 		"db:seed": "node --env-file=.env scripts/seed.mjs",
 		"db:import": "node --env-file=.env scripts/import-logs.mjs"
 	},
