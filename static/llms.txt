@@ -256,8 +256,8 @@ loads it in the app and logs what they actually do.
   performed back-to-back, A1/A2). **Reps are fixed; weight is the lever you nudge.**
 
 **You own progression.** Read the user's logged sessions with `GET /api/sessions?since=&limit=` —
-each set returns the **actuals** (weight/reps/completed) AND the **target** it was loaded with, plus
-the `templateId`. When they cleanly beat the target, `PATCH .../progress` to bump the weight; hold or
+each set returns the **actuals** (`weight`/`reps`/`completed`) AND the **target** it was loaded with
+(`targetWeight`/`targetReps`), plus the session's `templateId`. When they cleanly beat the target, `PATCH .../progress` to bump the weight; hold or
 deload on an off day. Never over-react to one bad session. By the time they next open the app, the
 template already shows the new weight.
 
