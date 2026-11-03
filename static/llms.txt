@@ -1,6 +1,6 @@
 # lift — add a workout for your user
 
-> lift (https://lift-cyan.vercel.app) is a mobile app for tracking strength workouts. You are an
+> lift (https://lift.weathertop.dev) is a mobile app for tracking strength workouts. You are an
 > AI agent acting for a lift user. Your job: turn what the user wants (a routine, a "push day",
 > "progress last week's bench") into their **upcoming** workout. They then open the app and tap
 > **Start**, with every set pre-filled. This file is the complete playbook — follow it top to
@@ -16,7 +16,7 @@ dependencies, no repo needed.
 
 1. **Pair (one-time per machine).** Run:
    ```sh
-   curl -s https://lift-cyan.vercel.app/lift-agent.mjs -o lift-agent.mjs
+   curl -s https://lift.weathertop.dev/lift-agent.mjs -o lift-agent.mjs
    node lift-agent.mjs link
    ```
    This prints (and opens) an approval link. **Give that link to the user** and ask them to open
@@ -30,7 +30,7 @@ dependencies, no repo needed.
    ```sh
    node lift-agent.mjs push workout.json     # or:  echo '<json>' | node lift-agent.mjs push -
    ```
-   On success: tell the user to open https://lift-cyan.vercel.app/workout and tap **Start**.
+   On success: tell the user to open https://lift.weathertop.dev/workout and tap **Start**.
    Other commands: `node lift-agent.mjs get` (current upcoming), `clear`, `help`.
 
 Handle errors by fixing and re-pushing: unknown exercise → it lists suggestions; an upcoming

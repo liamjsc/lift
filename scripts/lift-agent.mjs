@@ -8,7 +8,7 @@
  *   node scripts/lift-agent.mjs get                  # show the current upcoming workout
  *   node scripts/lift-agent.mjs clear                # clear the upcoming workout
  *
- * Base URL: $LIFT_URL (default https://lift-cyan.vercel.app). Token cached at
+ * Base URL: $LIFT_URL (default https://lift.weathertop.dev). Token cached at
  * ~/.config/lift/credentials. Workout JSON shape (see /api/workouts):
  *   { "title": "...", "replace": true,
  *     "exercises": [ { "name": "Bench press", "sets": [ {"weight":135,"reps":8} ] } ] }
@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 
-const BASE = (process.env.LIFT_URL ?? 'https://lift-cyan.vercel.app').replace(/\/$/, '');
+const BASE = (process.env.LIFT_URL ?? 'https://lift.weathertop.dev').replace(/\/$/, '');
 const CLIENT_ID = 'lift-cli';
 const CRED_DIR = join(homedir(), '.config', 'lift');
 const CRED_FILE = join(CRED_DIR, 'credentials');
@@ -191,7 +191,7 @@ NOTES
       curl -s "$LIFT_URL/api/exercises?q=incline%20press" -H "authorization: Bearer <token>"
     (or just pick a near name — the error lists suggestions to retry with).
   - Without "replace": true, posting when an upcoming workout already exists → 409.
-  - Base URL: $LIFT_URL (default https://lift-cyan.vercel.app).
+  - Base URL: $LIFT_URL (default https://lift.weathertop.dev).
 
 EXAMPLE
   echo '{"title":"Push","replace":true,"exercises":[{"name":"Bench press","sets":[{"weight":135,"reps":8}]}]}' \\

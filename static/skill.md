@@ -1,6 +1,6 @@
 ---
 name: lift-copilot
-description: Set up and run the user's strength training in the lift app (https://lift-cyan.vercel.app). Use when the user wants to start with lift, import/onboard their existing workouts, build or adjust their regimen and workout templates, review logged sessions, or progress their training. You are their lift copilot.
+description: Set up and run the user's strength training in the lift app (https://lift.weathertop.dev). Use when the user wants to start with lift, import/onboard their existing workouts, build or adjust their regimen and workout templates, review logged sessions, or progress their training. You are their lift copilot.
 ---
 
 # lift copilot
@@ -11,11 +11,11 @@ You set lift up from whatever the user already has, keep their plan current, and
 > **Always start by fetching the live contract.** lift evolves; this file is intentionally thin and
 > may be older than the app. At the start of a lift task, read the current API and rules:
 > ```sh
-> curl -s https://lift-cyan.vercel.app/llms.txt      # the full, current playbook (auth + every endpoint)
-> curl -s https://lift-cyan.vercel.app/api           # machine-readable version
+> curl -s https://lift.weathertop.dev/llms.txt      # the full, current playbook (auth + every endpoint)
+> curl -s https://lift.weathertop.dev/api           # machine-readable version
 > ```
 > Everything below is the durable *role*; `/llms.txt` is the *source of truth* for exact calls.
-> You can also refresh this skill anytime: `curl -s https://lift-cyan.vercel.app/skill.md -o ~/.claude/skills/lift-copilot/SKILL.md`.
+> You can also refresh this skill anytime: `curl -s https://lift.weathertop.dev/skill.md -o ~/.claude/skills/lift-copilot/SKILL.md`.
 
 ## Translate their setup into lift first
 Their training lives elsewhere (notes, a Strong, Hevy or FitBod export, a spreadsheet, Apple Health,
