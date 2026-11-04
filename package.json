@@ -18,7 +18,8 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "node --env-file=.env scripts/migrate.mjs",
 		"db:seed": "node --env-file=.env scripts/seed.mjs",
-		"db:import": "node --env-file=.env scripts/import-logs.mjs"
+		"db:import": "node --env-file=.env scripts/import-logs.mjs",
+		"demo:seed": "node --env-file=.env scripts/demo-seed.mjs"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-vercel": "^6.3.4",

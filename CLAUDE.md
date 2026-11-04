@@ -5,6 +5,9 @@ Better Auth (Discord) on Vercel. Single live Neon DB (no dev/prod split) — **c
 data, so migrate deliberately** (additive migrations run without asking; for genuinely
 data-destroying ops, take a backup / dry-run first rather than pausing for sign-off).
 `npm run check`, `npm test`, and `npm run build` before pushing; Vercel auto-deploys `master`.
+**Demo data:** `npm run demo:seed` wipes the Neon `demo` branch (project `bold-pine-17596648`, in
+the Vercel-managed Neon org) and seeds an invented lifter for portfolio screenshots. It reads
+`DEMO_DATABASE_URL` and `DEMO_SESSION_TOKEN` from `.env` and refuses to run against prod's endpoint.
 
 **Design:** the look & feel is the **"Iron & Chalk"** system — see [`docs/design-system.md`](docs/design-system.md).
 Tokens live in `src/app.css`; build all UI from `var(--token)` (never raw hex), numbers get `.num`
