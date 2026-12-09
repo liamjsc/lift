@@ -46,6 +46,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.session = data?.session ?? null;
 		event.locals.user = data?.user ?? null;
 		if (event.url.pathname === '/api/auth/mcp/authorize' && event.request.method === 'GET') {
+			// Better Auth reads a repeated key as an array, so `prompt=consent&prompt=consent` would
+			// look like consent here and like no prompt there. Refuse any repeat.
+			const keys = [...event.url.searchParams.keys()];
+			if (new Set(keys).size !== keys.length) {
+				return text('Repeated query parameters are not allowed', { status: 400 });
+			}
 			const consentGate = await requireConsent(event.url, event.locals.user?.id);
 			if (consentGate) return auth.handler(new Request(consentGate, event.request));
 		}
@@ -61,7 +67,7 @@ export const handle: Handle = async ({ event, resolve }) => {
  */
 async function requireConsent(url: URL, userId: string | undefined): Promise<URL | null> {
 	const clientId = url.searchParams.get('client_id');
-	if (!clientId || url.searchParams.get('prompt') === 'consent') return null;
+	if (!clientId) return null;
 	const requested = parseScopes(url.searchParams.get('scope') || 'openid');
 	if (userId && (await hasConsent(userId, clientId, requested))) return null;
 	const gated = new URL(url);

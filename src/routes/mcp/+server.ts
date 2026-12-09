@@ -1,4 +1,4 @@
-import { createMcpHandler, withMcpAuth } from 'mcp-handler';
+import { createMcpHandler, getPublicOrigin, withMcpAuth } from 'mcp-handler';
 import { requireScopes, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
@@ -603,12 +603,19 @@ const mcpHandler = createMcpHandler(
 	{ serverInfo: { name: 'lift', version: '0.2.0' }, instructions: INSTRUCTIONS }
 );
 
+const RESOURCE_METADATA_PATH = '/.well-known/oauth-protected-resource';
+
 const authedHandler = withMcpAuth(
 	mcpHandler,
 	async (req, bearerToken) => {
 		if (!bearerToken) return undefined;
+		// Only the bearer reaches Better Auth. With the request's cookies, a failed bearer would
+		// fall back to the browser session, and /mcp is exempt from the cross-site check on the
+		// premise that only a bearer authenticates here.
+		const headers = new Headers({ authorization: `Bearer ${bearerToken}` });
+		const resourceMetadataUrl = `${getPublicOrigin(req)}${RESOURCE_METADATA_PATH}`;
 		// OIDC path (M0/M1): opaque MCP access token from the DCR + PKCE flow (claude.ai connector).
-		const mcpSession = await auth.api.getMcpSession({ headers: req.headers });
+		const mcpSession = await auth.api.getMcpSession({ headers });
 		if (mcpSession) {
 			return {
 				token: bearerToken,
@@ -617,22 +624,24 @@ const authedHandler = withMcpAuth(
 					parseScopes(mcpSession.scopes),
 					await clientRegisteredAt(mcpSession.clientId)
 				),
+				resourceMetadataUrl,
 				extra: { userId: mcpSession.userId }
 			};
 		}
 		// Device-flow path (M3): the device grant issues a Better Auth *session* token (the same
 		// bearer the `bearer` plugin already accepts on /api/*). Honoring it here lets the local
 		// stdio bridge (mcp-stdio.mjs) forward to /mcp with no second auth system.
-		const session = await auth.api.getSession({ headers: req.headers });
+		const session = await auth.api.getSession({ headers });
 		if (!session) return undefined;
 		return {
 			token: bearerToken,
 			clientId: 'device',
 			scopes: DEVICE_GRANT_SCOPES,
+			resourceMetadataUrl,
 			extra: { userId: session.user.id }
 		};
 	},
-	{ required: true, resourceMetadataPath: '/.well-known/oauth-protected-resource' }
+	{ required: true, resourceMetadataPath: RESOURCE_METADATA_PATH }
 );
 
 export const POST: RequestHandler = ({ request }) => authedHandler(request);

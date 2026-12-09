@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { auth } from '$lib/server/auth';
-import { loadConsentRequest } from '$lib/server/oauth';
-import { describeScopes } from '$lib/server/scopes';
+import { clientRegisteredAt, loadConsentRequest } from '$lib/server/oauth';
+import { describeScopes, effectiveScopes } from '$lib/server/scopes';
 import type { Actions, PageServerLoad } from './$types';
 
 /**
@@ -24,7 +24,9 @@ export const load: PageServerLoad = async ({ locals, url, setHeaders }) => {
 		consentCode,
 		clientName: req.clientName,
 		redirectHost: new URL(req.redirectURI).host,
-		scopes: describeScopes(req.scopes),
+		// What the token will be able to do, which for a client registered before scopes were
+		// enforced is full access even when it asks only for OIDC scopes.
+		scopes: describeScopes(effectiveScopes(req.scopes, await clientRegisteredAt(req.clientId))),
 		who: locals.user.name ?? locals.user.email ?? 'your account'
 	};
 };

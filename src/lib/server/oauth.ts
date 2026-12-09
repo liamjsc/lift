@@ -6,6 +6,7 @@ import { consentCovers, parseScopes } from './scopes';
 
 /** A pending authorization waiting on the user's Approve or Deny, as Better Auth stored it. */
 export type ConsentRequest = {
+	clientId: string;
 	clientName: string;
 	redirectURI: string;
 	scopes: string[];
@@ -64,6 +65,7 @@ export async function loadConsentRequest(code: string, userId: string): Promise<
 		.where(eq(oauthApplication.clientId, value.clientId));
 	if (!client) return null;
 	return {
+		clientId: value.clientId,
 		clientName: client.name,
 		redirectURI: value.redirectURI,
 		scopes: parseScopes(value.scope),
