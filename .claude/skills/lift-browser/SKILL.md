@@ -47,7 +47,7 @@ SCRATCH=/path/to/scratchpad
 
 ## Notes
 - Screenshot-based (navigate → capture → Read the image), not a live window.
-- Targets prod (`lift-cyan.vercel.app`) by default — the `base` from the credentials file. To check
+- Targets prod (`lift.weathertop.dev`) by default — the `base` from the credentials file. To check
   a local `npm run dev`, pass a full `--url` straight to `~/.claude/skills/browser/shot.mjs` instead.
 - This verifies the **deployed** app; remember Vercel auto-deploys `master`, so push first (or wait
   for the deploy) before screenshotting a just-made change.

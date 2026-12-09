@@ -14,7 +14,7 @@
  * Auth: the same RFC 8628 device grant as scripts/lift-agent.mjs, sharing its token cache at
  * ~/.config/lift/credentials — pairing once covers both. First run with no/expired token prints
  * the approve link + bare code to STDERR (stdout is the MCP wire) and polls until approved.
- * `node mcp-stdio.mjs link` re-pairs explicitly. Base URL: $LIFT_URL (default lift-cyan).
+ * `node mcp-stdio.mjs link` re-pairs explicitly. Base URL: $LIFT_URL (default lift.weathertop.dev).
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -32,7 +32,7 @@ import {
 	CallToolResultSchema
 } from '@modelcontextprotocol/sdk/types.js';
 
-const BASE = (process.env.LIFT_URL ?? 'https://lift-cyan.vercel.app').replace(/\/$/, '');
+const BASE = (process.env.LIFT_URL ?? 'https://lift.weathertop.dev').replace(/\/$/, '');
 const CLIENT_ID = 'lift-cli'; // same client as lift-agent.mjs — one pairing covers both
 const CRED_DIR = join(homedir(), '.config', 'lift');
 const CRED_FILE = join(CRED_DIR, 'credentials');
@@ -177,7 +177,7 @@ USAGE
   node mcp-stdio.mjs help     Show this.
 
 CONFIG
-  LIFT_URL   Base URL override (default https://lift-cyan.vercel.app).`;
+  LIFT_URL   Base URL override (default https://lift.weathertop.dev).`;
 
 const cmd = process.argv[2];
 if (cmd === 'link') {

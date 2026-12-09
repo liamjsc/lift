@@ -32,7 +32,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 			return oAuthDiscoveryMetadata(auth)(event.request);
 		}
 		if (path === '/.well-known/oauth-protected-resource' || path.startsWith('/.well-known/oauth-protected-resource/')) {
-			return oAuthProtectedResourceMetadata(auth)(event.request);
+			return protectedResourceMetadata(event.request, event.url.origin);
 		}
 		// better-auth's mcp plugin advertises jwks_uri at /api/auth/mcp/jwks, but the jwt plugin
 		// registers the keys at /api/auth/jwks — alias the advertised path so clients that
@@ -67,4 +67,17 @@ async function requireConsent(url: URL, userId: string | undefined): Promise<URL
 	const gated = new URL(url);
 	gated.searchParams.set('prompt', 'consent');
 	return gated;
+}
+
+/**
+ * RFC 9728 metadata naming this host's /mcp as the resource. A client checks that `resource`
+ * matches the URL it connected to, so each host names itself; Better Auth only allows one fixed
+ * value. On lift-cyan, where the live connectors are, the output is what it was before.
+ */
+async function protectedResourceMetadata(request: Request, origin: string): Promise<Response> {
+	const res = await oAuthProtectedResourceMetadata(auth)(request);
+	const headers = new Headers(res.headers);
+	headers.delete('content-length');
+	const metadata = { ...(await res.json()), resource: `${origin}/mcp` };
+	return new Response(JSON.stringify(metadata), { status: res.status, headers });
 }

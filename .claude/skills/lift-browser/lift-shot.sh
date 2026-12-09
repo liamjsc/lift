@@ -18,12 +18,12 @@ ENGINE="$HOME/.claude/skills/browser/shot.mjs"
 CREDS="$HOME/.config/lift/credentials"
 
 # Base URL + token from the lift CLI credentials (falls back to the stable prod alias).
-BASE="https://lift-cyan.vercel.app"
+BASE="https://lift.weathertop.dev"
 TOKEN=""
 if [ -f "$CREDS" ]; then
   # credentials is JSON with no .json extension → read + JSON.parse (require() won't parse it).
   read_field() { node -e "const fs=require('fs');const c=JSON.parse(fs.readFileSync('$CREDS','utf8'));process.stdout.write(c['$1']||'')" 2>/dev/null || true; }
-  BASE=$(read_field base); BASE="${BASE:-https://lift-cyan.vercel.app}"
+  BASE=$(read_field base); BASE="${BASE:-https://lift.weathertop.dev}"
   TOKEN=$(read_field token)
 fi
 

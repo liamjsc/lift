@@ -34,7 +34,6 @@ if (!db) throw new Error('DATABASE_URL not configured — auth requires a databa
 
 const mcpOptions = {
 	loginPage: '/login',
-	resource: `${env.BETTER_AUTH_URL}/mcp`,
 	// The authorization-server metadata spreads this in, though MCPOptions doesn't declare it.
 	// Clients request what `scopes_supported` lists, so new connectors ask for the lift scopes.
 	metadata: { scopes_supported: OAUTH_SCOPES },
@@ -48,17 +47,16 @@ const mcpOptions = {
 };
 
 export const auth = betterAuth({
-	// Multi-origin (2026-07-18): lift answers on BOTH lift-cyan.vercel.app (canonical for MCP
-	// connectors + device pairing) and lift.weathertop.dev. Better Auth derives its route gate
+	// Multi-origin (2026-07-18): lift answers on BOTH lift-cyan.vercel.app (its first URL) and
+	// lift.weathertop.dev (the one to share). Better Auth derives its route gate
 	// (isAuthPath) AND the OAuth redirect_uri from baseURL — so a SINGLE pinned origin makes every
 	// /api/auth/* route 404 on the OTHER domain, and even past that the redirect_uri + state cookie
 	// would land on a different origin than the callback, breaking Discord login. A DYNAMIC baseURL
 	// resolves per request to the requesting origin when it's allow-listed, keeping each login
-	// flow's state cookie + callback on ONE origin. Requests to lift-cyan resolve to lift-cyan
-	// exactly as before (connectors unaffected); allowedHosts are auto-added to trustedOrigins for
-	// CSRF, so no separate trustedOrigins list is needed. The env.BETTER_AUTH_URL literals below
-	// (device verificationUri, MCP resource) stay pinned to lift-cyan so connector/pairing URLs
-	// don't churn. See brain-roadmap weathertop-dns migration plan.
+	// flow's state cookie + callback on ONE origin. allowedHosts are auto-added to trustedOrigins
+	// for CSRF, so no separate trustedOrigins list is needed. lift-cyan must stay allowed: both
+	// live claude.ai connectors were added on it (they predate the weathertop domain) and keep
+	// calling it. The device page and the MCP resource follow the request's host too.
 	baseURL: {
 		allowedHosts: ['lift-cyan.vercel.app', 'lift.weathertop.dev'],
 		fallback: env.BETTER_AUTH_URL
@@ -104,9 +102,7 @@ export const auth = betterAuth({
 			// short-lived and /device names the client before the user approves.
 			validateClient: (clientId) => deviceClientName(clientId) !== null,
 			expiresIn: '15m',
-			interval: '5s',
-			// CLI opens this (+ ?user_code=…) in the browser to approve.
-			verificationUri: `${env.BETTER_AUTH_URL}/device`
+			interval: '5s'
 		}),
 		bearer(),
 		// The OIDC provider (below, via mcp) signs tokens with the `jwt` plugin's key pair
@@ -116,7 +112,8 @@ export const auth = betterAuth({
 		// client (claude.ai connector or Claude Code) can add lift and act for its user. Built
 		// on the OIDC provider — Dynamic Client Registration (claude.ai registers itself),
 		// auth-code + PKCE, opaque access tokens in `oauth_access_token`. `loginPage` is the
-		// existing Discord sign-in; `resource` is the MCP endpoint clients get a token for.
+		// existing Discord sign-in. hooks.server.ts sets the protected-resource document's
+		// `resource` to the request host's /mcp.
 		// The plugin only shows `consentPage` when the request says `prompt=consent`, so
 		// hooks.server.ts adds that until the user has approved the client for those scopes.
 		mcp(mcpOptions),

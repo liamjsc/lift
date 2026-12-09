@@ -74,6 +74,10 @@ list — callers normalize to our schema, we don't guess at variant formats.
   `/api/auth/device/code`, `.../token`). SvelteKit's own check stays off in `vite.config.ts`
   because it runs before hooks and can't exempt the token endpoint claude.ai refreshes through.
   A new server-to-server endpoint goes on that list.
+- Hosts: lift answers on `lift.weathertop.dev` (the one to share) and `lift-cyan.vercel.app`.
+  Both live claude.ai connectors were added on lift-cyan and still call it, so it stays in
+  `baseURL.allowedHosts`. Discovery, the device page link, and the MCP `resource` all follow the
+  request's host (`protectedResourceMetadata` in `hooks.server.ts`).
 - MCP consent: `hooks.server.ts` adds `prompt=consent` to `/api/auth/mcp/authorize` until the user
   has approved that client for the requested scopes, which sends them to `/oauth/consent`. The
   page shows the client name and the host the code goes to. Without the gate, Better Auth hands a
