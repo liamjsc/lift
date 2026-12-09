@@ -45,6 +45,13 @@ list — callers normalize to our schema, we don't guess at variant formats.
   History reads: `src/lib/server/history.ts`.
 - Auth: `src/lib/server/auth.ts` (Better Auth: Discord + `bearer` + `deviceAuthorization`).
   Session resolved into `locals` in `hooks.server.ts`; `/api/auth/*` owned by Better Auth.
+  `better-auth` is pinned to `~1.6`. Version 1.7 drops the `mcp` plugin for `@better-auth/mcp`,
+  which uses new tables and hashed tokens, and every live claude.ai connector's grant sits in
+  the 1.6 tables (`oauth_application`, `oauth_access_token`). Moving to 1.7 needs a planned
+  migration of those grants, not an `npm update`.
+- MCP: `src/routes/mcp/+server.ts` on `mcp-handler` 2 (MCP SDK v2, stateless). Tools register
+  through the local `tool()` helper, which hands each handler typed args and the authed user id.
+  `mcp-stdio.mjs` still uses `@modelcontextprotocol/sdk` 1.x as a client.
 - Agent API: `src/routes/api/workouts/+server.ts` + `src/routes/api/exercises/+server.ts`.
 - Meal log (macros): `src/lib/server/meals.ts` → `/api/meals` (+ `[id]` PATCH/DELETE), MCP
   `log_meals`/`get_meals`/`update_meal`/`delete_meal`, day view at `/meals`. **The agent estimates
