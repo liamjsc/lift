@@ -52,6 +52,14 @@ list — callers normalize to our schema, we don't guess at variant formats.
 - MCP: `src/routes/mcp/+server.ts` on `mcp-handler` 2 (MCP SDK v2, stateless). Tools register
   through the local `tool()` helper, which hands each handler typed args and the authed user id.
   `mcp-stdio.mjs` still uses `@modelcontextprotocol/sdk` 1.x as a client.
+- MCP scopes: every tool declares `read` or `write` and needs `lift.read` or `lift.write`. A new
+  tool must pick one. A missing scope answers 403 `insufficient_scope`. Device-grant session
+  tokens hold both. Connectors registered before `SCOPES_ENFORCED_AT` (`src/lib/server/scopes.ts`)
+  hold only OIDC scopes and keep full access, so don't remove that rule while they're live.
+- MCP consent: `hooks.server.ts` adds `prompt=consent` to `/api/auth/mcp/authorize` until the user
+  has approved that client for the requested scopes, which sends them to `/oauth/consent`. The
+  page shows the client name and the host the code goes to. Without the gate, Better Auth hands a
+  code to any registered client's redirect URI with no screen.
 - Agent API: `src/routes/api/workouts/+server.ts` + `src/routes/api/exercises/+server.ts`.
 - Meal log (macros): `src/lib/server/meals.ts` → `/api/meals` (+ `[id]` PATCH/DELETE), MCP
   `log_meals`/`get_meals`/`update_meal`/`delete_meal`, day view at `/meals`. **The agent estimates

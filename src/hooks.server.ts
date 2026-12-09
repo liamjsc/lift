@@ -2,6 +2,8 @@ import { building } from '$app/environment';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from 'better-auth/plugins';
 import { auth } from '$lib/server/auth';
+import { hasConsent } from '$lib/server/oauth';
+import { parseScopes } from '$lib/server/scopes';
 import type { Handle } from '@sveltejs/kit';
 
 /**
@@ -33,6 +35,26 @@ export const handle: Handle = async ({ event, resolve }) => {
 		const data = await auth.api.getSession({ headers: event.request.headers });
 		event.locals.session = data?.session ?? null;
 		event.locals.user = data?.user ?? null;
+		if (event.url.pathname === '/api/auth/mcp/authorize' && event.request.method === 'GET') {
+			const consentGate = await requireConsent(event.url, event.locals.user?.id);
+			if (consentGate) return auth.handler(new Request(consentGate, event.request));
+		}
 	}
 	return svelteKitHandler({ auth, event, resolve, building });
 };
+
+/**
+ * Better Auth's MCP authorize issues a code to the client's redirect URI at once unless the
+ * request carries `prompt=consent`. Returns the authorize URL with that set, so the user sees
+ * /oauth/consent, unless they already approved this client for these scopes. A signed-out user
+ * always gets it: the plugin resumes this request after sign-in without passing through here.
+ */
+async function requireConsent(url: URL, userId: string | undefined): Promise<URL | null> {
+	const clientId = url.searchParams.get('client_id');
+	if (!clientId || url.searchParams.get('prompt') === 'consent') return null;
+	const requested = parseScopes(url.searchParams.get('scope') || 'openid');
+	if (userId && (await hasConsent(userId, clientId, requested))) return null;
+	const gated = new URL(url);
+	gated.searchParams.set('prompt', 'consent');
+	return gated;
+}

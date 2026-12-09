@@ -1,8 +1,10 @@
 import { createMcpHandler, withMcpAuth } from 'mcp-handler';
-import type { ServerContext } from '@modelcontextprotocol/server';
+import { requireScopes, type ServerContext } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
 import { auth } from '$lib/server/auth';
+import { clientRegisteredAt } from '$lib/server/oauth';
+import { effectiveScopes, parseScopes, type LiftAccess } from '$lib/server/scopes';
 import {
 	searchExercises,
 	createUpcomingWorkout,
@@ -56,6 +58,10 @@ import {
  * the check: a bearer that isn't an OIDC-minted MCP token falls back to `getSession`, so the RFC 8628
  * device-grant session token (lift-agent.mjs / the `lift-mcp` stdio bridge) authenticates `/mcp`
  * exactly like it already does `/api/*` — one token, both surfaces.
+ *
+ * Scopes: each tool declares `read` or `write` and needs `lift.read` or `lift.write`; a call
+ * without it gets a 403 `insufficient_scope` challenge. A device-grant session is the user's own
+ * login, so it holds both. See `effectiveScopes` for connectors registered before scopes existed.
  */
 
 const INSTRUCTIONS = `You are connected to **lift**, the user's strength-training app, as their training copilot. You set lift up from whatever the user already has, keep their plan current, and help them progress. lift is where they tap through the actual workout; you plan and progress it.
@@ -104,17 +110,21 @@ const zExercise = z.object({
 const mcpHandler = createMcpHandler(
 	(server) => {
 		const tool = <S extends z.ZodRawShape>(
+			access: LiftAccess,
 			name: string,
 			description: string,
 			shape: S,
 			run: (args: z.infer<z.ZodObject<S>>, userId: string) => Promise<ToolResult>
 		) =>
-			server.registerTool(name, { description, inputSchema: z.object(shape) }, (args, ctx) =>
-				run(args, uid(ctx))
+			server.registerTool(
+				name,
+				{ description, inputSchema: z.object(shape), scopeChallenge: requireScopes(`lift.${access}`) },
+				(args, ctx) => run(args, uid(ctx))
 			);
 
 		// ----- catalog -----
 		tool(
+			'read',
 			'search_exercises',
 			'Search the lift exercise catalog to resolve or disambiguate an exercise name before writing a workout or template. Returns matching canonical names.',
 			{ query: z.string().describe('Partial or full exercise name, e.g. "incline press"') },
@@ -123,6 +133,7 @@ const mcpHandler = createMcpHandler(
 
 		// ----- read the user's training -----
 		tool(
+			'read',
 			'get_sessions',
 			"Read the user's recent COMPLETED sessions with per-set ACTUALS and the prescription TARGET (+ the template each came from). Use this to see prior training and to decide progression nudges.",
 			{
@@ -140,6 +151,7 @@ const mcpHandler = createMcpHandler(
 
 		// ----- onboarding: import past workouts -----
 		tool(
+			'write',
 			'import_workouts',
 			"Import the user's PAST training as completed history (onboarding). You translate their data (from any source) into this shape. THREE entry kinds, freely mixed in one batch: lifting workouts carry exercises+sets; non-lifting history (runs, hoops) are activity entries; a lifting day whose sets/reps were never recorded is a freeform entry (muscleGroups + intensity). Idempotent per (date,title) / (date,activity) / (date,muscleGroups); pass replace:true to overwrite.",
 			{
@@ -189,6 +201,7 @@ const mcpHandler = createMcpHandler(
 
 		// ----- activities (non-lifting sessions) -----
 		tool(
+			'write',
 			'log_activity',
 			'Log a session that has no set-by-set detail, as completed history — it shows in the session log and frequency calendar. TWO shapes: (a) pass `type` for a NON-LIFTING activity ("Hoops", "Running", "Stretching"), reusing the user\'s existing class names; (b) pass `muscleGroups` (+ optional `intensity`, default medium) for a FREEFORM LIFTING session — they lifted but don\'t have the sets/reps. Freeform lands as a lift day and feeds estimated weekly sets; an activity does not. Idempotent per (date, type) / (date, muscle groups).',
 			{
@@ -241,6 +254,7 @@ const mcpHandler = createMcpHandler(
 
 		// ----- the upcoming (one-off) workout -----
 		tool(
+			'write',
 			'set_upcoming_workout',
 			'Set the user\'s single upcoming workout, pre-filled and ready for them to Start in the app. For a one-off; for a recurring plan use templates instead.',
 			{
@@ -265,12 +279,14 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'read',
 			'get_upcoming_workout',
 			'Get the user\'s current upcoming (planned) workout, or null.',
 			{},
 			async (_args, userId) => ok({ upcoming: await getUpcomingWorkout(userId) })
 		);
 		tool(
+			'write',
 			'clear_upcoming_workout',
 			'Clear the user\'s upcoming (planned) workout.',
 			{},
@@ -279,12 +295,14 @@ const mcpHandler = createMcpHandler(
 
 		// ----- regimens & templates (the plan you own) -----
 		tool(
+			'read',
 			'list_regimens',
 			"List the user's regimens (which is active) with nested templates and per-exercise targets.",
 			{},
 			async (_args, userId) => ok({ regimens: await listRegimens(userId) })
 		);
 		tool(
+			'write',
 			'create_regimen',
 			'Create a regimen (the active plan). activate defaults true → it becomes the single active one.',
 			{
@@ -302,6 +320,7 @@ const mcpHandler = createMcpHandler(
 				)
 		);
 		tool(
+			'write',
 			'update_regimen',
 			'Rename a regimen, set notes, or make it the active one (isActive:true deactivates the others).',
 			{
@@ -320,6 +339,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'create_template',
 			'Create a Workout Template under a regimen. Each exercise has a fixed target sets×reps@weight (omit weight for bodyweight; supersetGroup pairs A1/A2). Names resolve via the catalog.',
 			{
@@ -351,6 +371,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'read',
 			'get_template',
 			'Get one Workout Template with its target exercises.',
 			{ id: z.string() },
@@ -360,6 +381,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'update_template',
 			'Structurally edit a Workout Template in place: rename, re-note, and/or REPLACE its whole exercise list (same shape as create_template). Keeps the template id and its regimen order, so past-session labels survive. For everyday target changes use nudge_template instead.',
 			{
@@ -394,6 +416,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'delete_template',
 			'Delete a Workout Template (removes it from the regimen; past sessions keep their data). To restructure one, prefer update_template.',
 			{ id: z.string() },
@@ -403,6 +426,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'nudge_template',
 			'Progress a template: change per-exercise targets (weight is the lever; reps usually stay fixed). Bumps the template version. This is the everyday coaching write.',
 			{
@@ -426,6 +450,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'reorder_templates',
 			"Set the order of a regimen's templates (their sequence, e.g. Day A, B, C). Pass templateIds in the desired order.",
 			{ regimenId: z.string(), templateIds: z.array(z.string()) },
@@ -435,6 +460,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'load_template',
 			"Load a template into the user's upcoming workout, pre-filled from its current baseline (replaces any existing upcoming). They open the app and tap Start.",
 			{ id: z.string() },
@@ -446,6 +472,7 @@ const mcpHandler = createMcpHandler(
 
 		// ----- meals / macros (the agent estimates; lift stores + totals) -----
 		tool(
+			'write',
 			'log_meals',
 			"Log what the user ate. YOU OWN THE MACRO ESTIMATE: lift has no food database and does no lookup — read their plain-English description and supply calories + protein/carbs/fat grams yourself. Store their OWN WORDS verbatim in `description` (that is the durable record; your macros are an estimate and are revisable with update_meal). One entry per meal or snack; `slot` is a free-text label ('breakfast', 'midnight snack'), `date` defaults to today. Estimate from typical portions rather than asking for grams. NOT idempotent — repeat calls add more entries; read get_meals first if you might be re-logging a day.",
 			{
@@ -501,6 +528,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'read',
 			'get_meals',
 			"Read the user's logged meals for a date range, grouped by day with per-day totals (calories + protein/carbs/fat) and their daily targets. Use it before re-logging a day (log_meals is not idempotent), to answer 'how much protein have I had?', and to find the mealId to correct.",
 			{
@@ -518,6 +546,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'update_meal',
 			"Correct a logged meal (get its id from get_meals). Only the fields you send change; send null to CLEAR a macro. Revising your own estimate is the normal case — the description is what the user said, so only change it if they correct the food itself.",
 			{
@@ -540,6 +569,7 @@ const mcpHandler = createMcpHandler(
 			}
 		);
 		tool(
+			'write',
 			'delete_meal',
 			'Delete a logged meal (get its id from get_meals) — mis-logged, or logged twice. To fix numbers, prefer update_meal.',
 			{ id: z.string().describe('mealId from get_meals') },
@@ -551,12 +581,14 @@ const mcpHandler = createMcpHandler(
 
 		// ----- goals (dashboard rings) -----
 		tool(
+			'read',
 			'get_goals',
 			'Get the current weekly set targets per Big-6 muscle group (defaults merged).',
 			{},
 			async (_args, userId) => ok({ goals: await getGoals(userId) })
 		);
 		tool(
+			'write',
 			'set_goals',
 			'Set weekly set targets per Big-6 group (Chest, Back, Shoulders, Arms, Legs, Core; any subset; positive ints).',
 			{ goals: z.record(z.string(), z.number().int()).describe('e.g. { "Chest": 14, "Back": 18 }') },
@@ -579,8 +611,11 @@ const authedHandler = withMcpAuth(
 		if (mcpSession) {
 			return {
 				token: bearerToken,
-				clientId: mcpSession.clientId ?? 'unknown',
-				scopes: (mcpSession.scopes ?? '').split(' ').filter(Boolean),
+				clientId: mcpSession.clientId,
+				scopes: effectiveScopes(
+					parseScopes(mcpSession.scopes),
+					await clientRegisteredAt(mcpSession.clientId)
+				),
 				extra: { userId: mcpSession.userId }
 			};
 		}
