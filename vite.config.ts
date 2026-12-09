@@ -11,12 +11,10 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
-			// The OAuth 2.1 token endpoint (`/api/auth/mcp/token`) receives a cross-origin,
-			// server-to-server POST with `application/x-www-form-urlencoded` (and no Origin header)
-			// from Claude's connector — SvelteKit's default form-CSRF guard 403s exactly that
-			// ("Cross-site POST form submissions are forbidden"). Disabling it here is safe: the app's
-			// own mutations are all `application/json` + session/bearer (which this guard never
-			// covered), and Better Auth applies its own origin checks to its cookie flows.
+			// SvelteKit's form-CSRF guard runs before hooks and can't exempt a path, and claude.ai
+			// refreshes tokens with a form POST to /api/auth/mcp/token that carries no Origin. So the
+			// guard is off here and hooks.server.ts enforces a stricter one (`crossSiteRefusal`)
+			// with that endpoint exempt.
 			csrf: { trustedOrigins: ['*'] },
 
 			// Deployed on Vercel (Hobby). See https://svelte.dev/docs/kit/adapter-vercel

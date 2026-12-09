@@ -2,9 +2,10 @@ import { building } from '$app/environment';
 import { svelteKitHandler } from 'better-auth/svelte-kit';
 import { oAuthDiscoveryMetadata, oAuthProtectedResourceMetadata } from 'better-auth/plugins';
 import { auth } from '$lib/server/auth';
+import { crossSiteRefusal } from '$lib/server/crossSite';
 import { hasConsent } from '$lib/server/oauth';
 import { parseScopes } from '$lib/server/scopes';
-import type { Handle } from '@sveltejs/kit';
+import { text, type Handle } from '@sveltejs/kit';
 
 /**
  * Resolve the Better Auth session into `locals` for every request, then let Better Auth's
@@ -16,6 +17,15 @@ import type { Handle } from '@sveltejs/kit';
  * server"; `oAuthDiscoveryMetadata` is that auth server's endpoint map (authorize/token/register).
  */
 export const handle: Handle = async ({ event, resolve }) => {
+	const refusal = crossSiteRefusal({
+		method: event.request.method,
+		path: event.url.pathname,
+		origin: event.request.headers.get('origin'),
+		contentType: event.request.headers.get('content-type'),
+		selfOrigin: event.url.origin
+	});
+	if (refusal === 403) return text('Cross-site request refused', { status: 403 });
+	if (refusal === 415) return text('Send the body as application/json', { status: 415 });
 	if (!building) {
 		const path = event.url.pathname;
 		if (path === '/.well-known/oauth-authorization-server') {

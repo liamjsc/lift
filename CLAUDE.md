@@ -59,6 +59,14 @@ list — callers normalize to our schema, we don't guess at variant formats.
   tool must pick one. A missing scope answers 403 `insufficient_scope`. Device-grant session
   tokens hold both. Connectors registered before `SCOPES_ENFORCED_AT` (`src/lib/server/scopes.ts`)
   hold only OIDC scopes and keep full access, so don't remove that rule while they're live.
+- Cross-site requests: `crossSiteRefusal` (`src/lib/server/crossSite.ts`) runs first in
+  `hooks.server.ts`. A write from another origin, or a form-type write with no Origin, gets 403.
+  A write to a JSON API (`/api/*` outside `/api/auth`, `/mcp`, `*/api`) with a non-JSON body gets
+  415. A write with no body passes. Exempt from the origin rule: `/mcp` (bearer only) and the
+  OAuth endpoints that servers call without an Origin (`/api/auth/mcp/token`, `.../register`,
+  `/api/auth/device/code`, `.../token`). SvelteKit's own check stays off in `vite.config.ts`
+  because it runs before hooks and can't exempt the token endpoint claude.ai refreshes through.
+  A new server-to-server endpoint goes on that list.
 - MCP consent: `hooks.server.ts` adds `prompt=consent` to `/api/auth/mcp/authorize` until the user
   has approved that client for the requested scopes, which sends them to `/oauth/consent`. The
   page shows the client name and the host the code goes to. Without the gate, Better Auth hands a
