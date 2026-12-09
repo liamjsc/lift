@@ -6,9 +6,9 @@
 
 	let { children, data } = $props();
 
-	// The top nav is a fixture on every authed page, except focused auth screens (login / device
-	// approval), where wandering off mid-flow would be wrong.
-	const FOCUSED = ['/login', '/device'];
+	// The top nav is a fixture on every authed page, except focused auth screens (login, device
+	// approval, OAuth consent), where wandering off mid-flow would be wrong.
+	const FOCUSED = ['/login', '/device', '/oauth/consent'];
 	let showHeader = $derived(!!data.user && !FOCUSED.includes($page.url.pathname));
 </script>
 
