@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { validateUpcomingSpec } from '$lib/server/workout';
+import {
+	IMPORT_MAX_SETS,
+	IMPORT_MAX_WORKOUTS,
+	validateImportSpec,
+	validateUpcomingSpec
+} from '$lib/server/workout';
 
 describe('validateUpcomingSpec', () => {
 	it('accepts the llms.txt example as-is', () => {
@@ -56,5 +61,27 @@ describe('validateUpcomingSpec', () => {
 		['a non-ISO date', { date: '7/1/2026', exercises: [{ name: 'Bench press', sets: [] }] }]
 	])('rejects %s instead of guessing', (_label, body) => {
 		expect(validateUpcomingSpec(body)).toHaveProperty('problems');
+	});
+});
+
+describe('validateImportSpec limits', () => {
+	const workout = (sets: number) => ({
+		date: '2026-08-10',
+		exercises: [{ name: 'Bench Press', sets: Array.from({ length: sets }, () => ({ weight: 135, reps: 8 })) }]
+	});
+
+	it('accepts a full batch at the caps', () => {
+		const batch = Array.from({ length: IMPORT_MAX_WORKOUTS }, () => workout(IMPORT_MAX_SETS / IMPORT_MAX_WORKOUTS));
+		expect('spec' in validateImportSpec({ workouts: batch })).toBe(true);
+	});
+
+	it('refuses more workouts than the cap without validating each one', () => {
+		const r = validateImportSpec({ workouts: Array.from({ length: IMPORT_MAX_WORKOUTS + 1 }, () => ({})) });
+		expect(r).toEqual({ problems: [expect.stringMatching(/capped at 500/)] });
+	});
+
+	it('refuses more sets than the cap', () => {
+		const r = validateImportSpec({ workouts: [workout(IMPORT_MAX_SETS + 1)] });
+		expect('problems' in r && r.problems.join()).toMatch(/capped at 10000 sets/);
 	});
 });

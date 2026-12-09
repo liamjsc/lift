@@ -1,6 +1,12 @@
 import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { importHistory, validateImportSpec, UnresolvedExercisesError } from '$lib/server/workout';
+import { readJsonCapped } from '$lib/server/body';
+import {
+	IMPORT_MAX_BYTES,
+	importHistory,
+	validateImportSpec,
+	UnresolvedExercisesError
+} from '$lib/server/workout';
 
 /**
  * POST /api/import — batch-ingest a user's PAST workouts as completed history. For onboarding: a
@@ -16,13 +22,15 @@ import { importHistory, validateImportSpec, UnresolvedExercisesError } from '$li
  */
 export const POST: RequestHandler = async ({ request, locals }) => {
 	if (!locals.user) throw error(401, 'not authenticated');
-	let body: unknown;
-	try {
-		body = await request.json();
-	} catch {
-		throw error(400, 'invalid JSON body');
+	const read = await readJsonCapped(request, IMPORT_MAX_BYTES);
+	if ('status' in read && read.status === 413) {
+		return json(
+			{ error: 'too_large', problems: [`the body is capped at ${IMPORT_MAX_BYTES} bytes — split it into batches`] },
+			{ status: 413 }
+		);
 	}
-	const validated = validateImportSpec(body);
+	if ('status' in read) throw error(400, 'invalid JSON body');
+	const validated = validateImportSpec(read.body);
 	if ('problems' in validated) {
 		return json(
 			{ error: 'invalid_import', problems: validated.problems, schema: '/llms.txt' },

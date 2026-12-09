@@ -78,6 +78,13 @@
       "when": 1783364457729,
       "tag": "0010_activity_sessions",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796805934403,
+      "tag": "0013_rate_limit",
+      "breakpoints": true
     }
   ]
 }

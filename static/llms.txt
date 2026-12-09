@@ -121,7 +121,8 @@ batch. Don't ask them to reformat — you do it.
 
 Rules — same shape as the workout JSON, with two differences:
 - Each workout needs a **`date`** (`YYYY-MM-DD`, the day it happened) — these become completed history.
-- Send them all in one **`workouts`** array (up to **500** per call; split larger histories).
+- Send them all in one **`workouts`** array (up to **500** workouts, **10,000** sets, and 1 MB per
+  call; split larger histories into batches).
 - Weights in **pounds**; bodyweight moves omit `weight`. Only `weight` + `reps` per set.
 - **Loosely-remembered lifting days** go in the same array as freeform entries:
   `{ "date", "muscleGroups": ["Back","Arms"], "intensity"?, "title"?, "notes"? }` — `muscleGroups`

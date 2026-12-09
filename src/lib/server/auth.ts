@@ -12,6 +12,7 @@ import {
 	oauthAccessToken,
 	oauthApplication,
 	oauthConsent,
+	rateLimit,
 	session,
 	user,
 	verification
@@ -74,9 +75,13 @@ export const auth = betterAuth({
 			jwks,
 			oauthApplication,
 			oauthAccessToken,
-			oauthConsent
+			oauthConsent,
+			rateLimit
 		}
 	}),
+	// Counters in Postgres, shared by every serverless instance; in memory each instance kept its
+	// own. Production only (Better Auth's default), keyed by client IP and path.
+	rateLimit: { storage: 'database' },
 	socialProviders: {
 		discord: {
 			clientId: env.DISCORD_CLIENT_ID ?? '',

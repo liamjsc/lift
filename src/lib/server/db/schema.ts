@@ -5,6 +5,7 @@ import {
 	uuid,
 	text,
 	integer,
+	bigint,
 	numeric,
 	boolean,
 	date,
@@ -125,6 +126,17 @@ export const deviceCode = pgTable('device_code', {
 	pollingInterval: integer('polling_interval'),
 	clientId: text('client_id'),
 	scope: text('scope')
+});
+
+/**
+ * Better Auth rate-limit counters (`rateLimit.storage: 'database'`), one row per client IP and
+ * path. In memory they lived per serverless instance, so the limit barely applied on Vercel.
+ */
+export const rateLimit = pgTable('rate_limit', {
+	id: uuid('id').defaultRandom().primaryKey(),
+	key: text('key').notNull().unique(),
+	count: integer('count').notNull(),
+	lastRequest: bigint('last_request', { mode: 'number' }).notNull()
 });
 
 /**

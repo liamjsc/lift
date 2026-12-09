@@ -791,6 +791,14 @@ export async function hasCompletedSessions(userId: string): Promise<boolean> {
 	return rows.length > 0;
 }
 
+/**
+ * Import limits per request. Liam's whole history on 2026-12-09 was 163 sessions and 738 sets,
+ * about 37 KB as import JSON, so one request holds 3x his sessions and 13x his sets.
+ */
+export const IMPORT_MAX_WORKOUTS = 500;
+export const IMPORT_MAX_SETS = 10_000;
+export const IMPORT_MAX_BYTES = 1_000_000;
+
 export type ImportSpec = {
 	replace?: boolean;
 	workouts: {
@@ -826,8 +834,12 @@ export function validateImportSpec(body: unknown): { spec: ImportSpec } | { prob
 	if (!Array.isArray(b.workouts) || b.workouts.length === 0) {
 		return { problems: ['"workouts" must be a non-empty array of past sessions'] };
 	}
-	if (b.workouts.length > 500) {
-		problems.push('"workouts" is capped at 500 per request — split large histories into batches');
+	if (b.workouts.length > IMPORT_MAX_WORKOUTS) {
+		return {
+			problems: [
+				`"workouts" is capped at ${IMPORT_MAX_WORKOUTS} per request — split large histories into batches`
+			]
+		};
 	}
 	const workouts: ImportSpec['workouts'] = [];
 	b.workouts.forEach((wRaw, i) => {
@@ -907,6 +919,15 @@ export function validateImportSpec(body: unknown): { spec: ImportSpec } | { prob
 		}
 		workouts.push({ date, title: typeof wk.title === 'string' ? wk.title : null, exercises });
 	});
+	const sets = workouts.reduce(
+		(n, w) => n + (w.exercises ?? []).reduce((m, e) => m + e.sets.length, 0),
+		0
+	);
+	if (sets > IMPORT_MAX_SETS) {
+		problems.push(
+			`an import is capped at ${IMPORT_MAX_SETS} sets per request (this one has ${sets}) — split it into batches`
+		);
+	}
 	if (problems.length) return { problems };
 	return { spec: { replace: b.replace === true, workouts } };
 }

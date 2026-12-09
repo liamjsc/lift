@@ -184,7 +184,7 @@ const mcpHandler = createMcpHandler(
 							notes: z.string().optional()
 						})
 					)
-					.describe('up to 500 per call')
+					.describe('up to 500 workouts and 10,000 sets per call')
 			},
 			async (args, userId) => {
 				const v = validateImportSpec(args);

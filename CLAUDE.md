@@ -38,9 +38,16 @@ list — callers normalize to our schema, we don't guess at variant formats.
 
 ## Architecture
 
-- Schema: `src/lib/server/db/schema.ts` (Drizzle). Migrations in `drizzle/`, applied with
-  `npm run db:migrate`. `set_volume` is a view; `workout_session.status` =
-  `planned|active|completed`.
+- Schema: `src/lib/server/db/schema.ts` (Drizzle). `set_volume` is a view;
+  `workout_session.status` = `planned|active|completed`. Migrations live in `drizzle/`. Prod's
+  migration table records only 0000-0008: 0009-0013 reached prod through runtime bootstraps or by
+  hand, as idempotent SQL, and 0009's foreign keys exist under Postgres default names (`*_fkey`).
+  `npm run db:migrate` would add duplicate foreign keys, so apply a new migration's SQL directly
+  until that's reconciled.
+- Rate limits: Better Auth keeps its counters in the `rate_limit` table (`storage: 'database'`),
+  production only, keyed by client IP (`x-forwarded-for`, set by Vercel) and path.
+- Imports: `/api/import` and the MCP `import_workouts` take at most 500 workouts and 10,000 sets
+  per request (`IMPORT_MAX_*` in `workout.ts`), and `/api/import` refuses bodies over 1 MB (413).
 - Workout data/mutations: `src/lib/server/workout.ts` (scoped to the authed `user.id`).
   History reads: `src/lib/server/history.ts`.
 - Auth: `src/lib/server/auth.ts` (Better Auth: Discord + `bearer` + `deviceAuthorization`).
