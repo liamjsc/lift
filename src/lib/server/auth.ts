@@ -16,6 +16,7 @@ import {
 	user,
 	verification
 } from './db/schema';
+import { deviceClientName } from './device';
 import { LIFT_SCOPES, OAUTH_SCOPES } from './scopes';
 
 /**
@@ -94,10 +95,10 @@ export const auth = betterAuth({
 	// authenticate API calls. `sveltekitCookies` MUST stay last.
 	plugins: [
 		deviceAuthorization({
-			// 1h (was 15m): pairing is often kicked off by an agent whose user approves the link
-			// minutes-to-an-hour later; approval still requires a signed-in session, so a longer
-			// window is low-risk.
-			expiresIn: '1h',
+			// Only lift's own CLI may pair. The token it gets is a full session, so codes stay
+			// short-lived and /device names the client before the user approves.
+			validateClient: (clientId) => deviceClientName(clientId) !== null,
+			expiresIn: '15m',
 			interval: '5s',
 			// CLI opens this (+ ?user_code=…) in the browser to approve.
 			verificationUri: `${env.BETTER_AUTH_URL}/device`

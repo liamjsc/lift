@@ -3,6 +3,7 @@ import { requireScopes, type ServerContext } from '@modelcontextprotocol/server'
 import { z } from 'zod';
 import type { RequestHandler } from './$types';
 import { auth } from '$lib/server/auth';
+import { DEVICE_GRANT_SCOPES } from '$lib/server/device';
 import { clientRegisteredAt } from '$lib/server/oauth';
 import { effectiveScopes, parseScopes, type LiftAccess } from '$lib/server/scopes';
 import {
@@ -627,7 +628,7 @@ const authedHandler = withMcpAuth(
 		return {
 			token: bearerToken,
 			clientId: 'device',
-			scopes: ['lift.read', 'lift.write'],
+			scopes: DEVICE_GRANT_SCOPES,
 			extra: { userId: session.user.id }
 		};
 	},

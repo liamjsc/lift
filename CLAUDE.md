@@ -45,6 +45,9 @@ list — callers normalize to our schema, we don't guess at variant formats.
   History reads: `src/lib/server/history.ts`.
 - Auth: `src/lib/server/auth.ts` (Better Auth: Discord + `bearer` + `deviceAuthorization`).
   Session resolved into `locals` in `hooks.server.ts`; `/api/auth/*` owned by Better Auth.
+  Device pairing: only clients in `DEVICE_CLIENTS` (`src/lib/server/device.ts`, today just
+  `lift-cli`) may start it, codes last 15 minutes, and `/device` shows the client from the stored
+  request before the user approves. The token it returns is a full session.
   `better-auth` is pinned to `~1.6`. Version 1.7 drops the `mcp` plugin for `@better-auth/mcp`,
   which uses new tables and hashed tokens, and every live claude.ai connector's grant sits in
   the 1.6 tables (`oauth_application`, `oauth_access_token`). Moving to 1.7 needs a planned
