@@ -18,7 +18,7 @@
  */
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { chmodSync, mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execFile } from 'node:child_process';
 
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -44,7 +44,9 @@ const err = (...a) => console.error(...a); // stdout is the MCP channel — huma
 // ---- token cache (shared with scripts/lift-agent.mjs — same file, same shape) ----------------
 function saveToken(token) {
 	mkdirSync(CRED_DIR, { recursive: true });
-	writeFileSync(CRED_FILE, JSON.stringify({ token, base: BASE }, null, 2));
+	writeFileSync(CRED_FILE, JSON.stringify({ token, base: BASE }, null, 2), { mode: 0o600 });
+	// The write's mode only applies to a new file; this tightens one an older version left 0644.
+	chmodSync(CRED_FILE, 0o600);
 }
 function loadToken() {
 	if (!existsSync(CRED_FILE)) return null;
