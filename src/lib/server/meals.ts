@@ -427,6 +427,86 @@ export async function getTodayNutrition(
 	};
 }
 
+// ---- overview: the last days and weeks at a glance --------------------------------------------
+
+export type NutritionTargets = typeof NUTRITION_TARGETS;
+/** `totals` is null when nothing was logged that day. */
+export type NutritionDay = { date: string; totals: MealTotals | null };
+/** Averages run over logged days only, so an unlogged day neither helps nor hurts. */
+export type NutritionSummary = {
+	loggedDays: number;
+	hitDays: number; // logged days with proteinG >= targets.proteinG.min
+	avgProteinG: number | null;
+	avgCalories: number | null;
+};
+export type NutritionWeek = NutritionSummary & { monday: string };
+export type NutritionOverview = {
+	days: NutritionDay[]; // the last OVERVIEW_DAYS calendar days ending today, oldest first
+	window: NutritionSummary; // over `days`
+	weeks: NutritionWeek[]; // Monday-to-Sunday, current week first
+	targets: NutritionTargets;
+};
+
+export const OVERVIEW_DAYS = 14;
+export const OVERVIEW_WEEKS = 4;
+
+/** Calendar arithmetic on YYYY-MM-DD strings, in UTC so no local offset can shift the day. */
+export function addDays(date: string, days: number): string {
+	const [y, m, d] = date.split('-').map(Number);
+	return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/** A real calendar date: the right shape and no rollover (2026-02-31 is not a day). */
+export const isDateString = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && addDays(s, 0) === s;
+
+function mondayOf(date: string): string {
+	const [y, m, d] = date.split('-').map(Number);
+	const sundayZero = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+	return addDays(date, -((sundayZero + 6) % 7));
+}
+
+function summarize(days: NutritionDay[], targets: NutritionTargets): NutritionSummary {
+	const logged = days.flatMap((d) => (d.totals ? [d.totals] : []));
+	const mean = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+	return {
+		loggedDays: logged.length,
+		hitDays: logged.filter((t) => t.proteinG >= targets.proteinG.min).length,
+		avgProteinG: logged.length ? asTenth(mean(logged.map((t) => t.proteinG))) : null,
+		avgCalories: logged.length ? Math.round(mean(logged.map((t) => t.calories))) : null
+	};
+}
+
+export function buildNutritionOverview(
+	mealDays: MealDay[],
+	today: string,
+	targets: NutritionTargets
+): NutritionOverview {
+	const totals = new Map(mealDays.map((d) => [d.date, d.totals]));
+	const dayOf = (date: string): NutritionDay => ({ date, totals: totals.get(date) ?? null });
+	const days = Array.from({ length: OVERVIEW_DAYS }, (_, i) =>
+		dayOf(addDays(today, i - OVERVIEW_DAYS + 1))
+	);
+	const thisMonday = mondayOf(today);
+	const weeks = Array.from({ length: OVERVIEW_WEEKS }, (_, w) => {
+		const monday = addDays(thisMonday, -7 * w);
+		const week = Array.from({ length: 7 }, (_, i) => dayOf(addDays(monday, i)));
+		return { monday, ...summarize(week, targets) };
+	});
+	return { days, window: summarize(days, targets), weeks, targets };
+}
+
+export async function getNutritionOverview(
+	userId: string,
+	today = todayString()
+): Promise<NutritionOverview> {
+	const from = [
+		addDays(mondayOf(today), -7 * (OVERVIEW_WEEKS - 1)),
+		addDays(today, 1 - OVERVIEW_DAYS)
+	].sort()[0];
+	const days = await listMealDays(userId, { from, to: today, limit: 2000 });
+	return buildNutritionOverview(days, today, NUTRITION_TARGETS);
+}
+
 // ---- writes ----------------------------------------------------------------------------------
 
 /**
