@@ -24,7 +24,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 		trends,
 		hasHistory,
 		exercises,
-		// Today's fuel — a two-line card, not a second dashboard. The day view lives at /meals.
+		// Today's fuel — a two-line card, not a second dashboard. Recent days live at /meals.
 		nutrition,
 		nutritionTargets: NUTRITION_TARGETS,
 		today: todayString(),

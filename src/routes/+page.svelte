@@ -26,8 +26,8 @@
 
 	let firstName = $derived((data.name || '').split(/\s+/)[0]);
 
-	// Today's fuel (2026-09-09) — protein first, calories second, nothing else. The day view and
-	// the meal descriptions live at /meals; this card is a glance, not a second dashboard.
+	// Today's fuel (2026-09-09) — protein first, calories second, nothing else. The recent overview
+	// lives at /meals and each day's meals at /meals/[date]; this card is a glance, not a dashboard.
 	const n = $derived(data.nutrition.totals);
 	const nt = $derived(data.nutritionTargets);
 	const fuelPct = (v: number, max: number) => `${Math.min(100, Math.round((v / max) * 100))}%`;
@@ -76,7 +76,7 @@
 
 	<a class="btn btn--primary btn--block start" href="/workout">▸ Start today’s lift</a>
 
-	<!-- Today's fuel — protein vs target, calories under it. Full day at /meals. -->
+	<!-- Today's fuel — protein vs target, calories under it. Recent days at /meals. -->
 	<a class="card fuel" href="/meals">
 		<div class="fhead">
 			<span class="label">Today’s fuel</span>

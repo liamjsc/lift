@@ -242,8 +242,9 @@ Reading and correcting:
   revise your own estimate; only change `description` if the user corrects the food itself.
 - `DELETE /api/meals/:id` — remove a mis-log or a duplicate.
 
-The user sees the day at `/meals` (label + their words + the macro line + a day total vs target),
-and today's protein/calories on the home page.
+The user sees the last 14 days and 4 weeks of protein at `/meals`, each day in full at
+`/meals/YYYY-MM-DD` (label + their words + the macro line + a day total vs target), and today's
+protein/calories on the home page.
 
 ## Regimens & Workout Templates (the plan you own and progress)
 
