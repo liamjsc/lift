@@ -1,130 +1,120 @@
 <script lang="ts">
-	// One day of eating. Protein is the hero number (Liam's constraint is protein, not calories),
-	// then calories, then carbs/fat as a quiet third line. Each meal shows its LABEL, the words
-	// he actually said, and the agent's macro estimate — in that order, because the words are the
-	// record and the numbers are an estimate of them.
+	import type { NutritionDay } from '$lib/server/meals';
+
+	// Recent eating at a glance: "am I hitting protein lately?" Protein is the hero, calories
+	// ride along quietly, carbs and fat stay on the day view. Every day links to its full log.
 	let { data } = $props();
 
-	const day = $derived(data.day);
-	const t = $derived(data.targets);
+	const o = $derived(data.overview);
+	const t = $derived(o.targets);
+	const nothingLogged = $derived([o.window, ...o.weeks].every((s) => s.loggedDays === 0));
 
-	function dayLabel(date: string): string {
+	function localDate(date: string): Date {
 		const [y, m, d] = date.split('-').map(Number);
-		const dt = new Date(y, m - 1, d);
-		return dt.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+		return new Date(y, m - 1, d);
 	}
-	const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+	const dayLabel = (date: string) =>
+		localDate(date).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+	const initial = (date: string) =>
+		localDate(date).toLocaleDateString(undefined, { weekday: 'narrow' });
+	function weekLabel(monday: string): string {
+		const start = localDate(monday);
+		const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 6);
+		const f = (dt: Date) => dt.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+		return `${f(start)} – ${f(end)}`;
+	}
+	const fmtG = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 	const kcal = (n: number) => n.toLocaleString();
+	const hit = (proteinG: number) => proteinG >= t.proteinG.min;
 
-	// Bars are anchored to the TOP of the target range, with a marker at the bottom of it — the
-	// same "reach the line, overflow is visible" idea as TargetTrack on home.
-	const pct = (v: number, max: number) => `${Math.min(100, Math.round((v / max) * 100))}%`;
-	const markAt = (min: number, max: number) => `${Math.round((min / max) * 100)}%`;
+	// Same anchoring as the day view and TargetTrack: the scale tops out at the top of the
+	// target band, so the line at its bottom sits at a fixed height and a full bar means "in band".
+	const barPct = (proteinG: number) => Math.min(100, (proteinG / t.proteinG.max) * 100);
+	const markFromTop = $derived(1 - t.proteinG.min / t.proteinG.max);
+
+	function describe(d: NutritionDay): string {
+		const when = d.date === data.today ? 'Today' : dayLabel(d.date);
+		return d.totals
+			? `${when}: ${fmtG(d.totals.proteinG)}g protein, ${kcal(d.totals.calories)} kcal`
+			: `${when}: nothing logged`;
+	}
 </script>
 
 <svelte:head>
-	<title>Meals · lift</title>
+	<title>Nutrition · lift</title>
 </svelte:head>
 
 <main>
-	<nav class="daynav">
-		<a class="step" href="?date={data.prev}" aria-label="Previous day">‹</a>
-		<div class="dlabel">
-			<div class="eyebrow">Meals</div>
-			<h1 class="page-title">{data.date === data.today ? 'Today' : dayLabel(data.date)}</h1>
-		</div>
-		{#if data.next}
-			<a class="step" href="?date={data.next}" aria-label="Next day">›</a>
-		{:else}
-			<span class="step off" aria-hidden="true">›</span>
-		{/if}
-	</nav>
+	<header>
+		<div class="eyebrow">Nutrition</div>
+		<h1 class="page-title">Last {o.days.length} days</h1>
+	</header>
 
-	<section class="card totals">
-		<div class="row">
-			<span class="label">Protein</span>
-			<span class="big num" class:hit={day.totals.proteinG >= t.proteinG.min}>
-				{fmt(day.totals.proteinG)}<span class="tgt">/{t.proteinG.min}–{t.proteinG.max} g</span>
-			</span>
-		</div>
-		<div class="track">
-			<div
-				class="fill"
-				class:hit={day.totals.proteinG >= t.proteinG.min}
-				style:width={pct(day.totals.proteinG, t.proteinG.max)}
-			></div>
-			<span class="mark" style:left={markAt(t.proteinG.min, t.proteinG.max)}></span>
-		</div>
-
-		<div class="row second">
-			<span class="label">Calories</span>
-			<span class="mid num" class:hit={day.totals.calories >= t.calories.min}>
-				{kcal(day.totals.calories)}<span class="tgt"
-					>/{kcal(t.calories.min)}–{kcal(t.calories.max)}</span
-				>
-			</span>
-		</div>
-		<div class="track thin">
-			<div
-				class="fill"
-				class:hit={day.totals.calories >= t.calories.min}
-				style:width={pct(day.totals.calories, t.calories.max)}
-			></div>
-			<span class="mark" style:left={markAt(t.calories.min, t.calories.max)}></span>
-		</div>
-
-		<p class="split muted num">
-			{fmt(day.totals.carbsG)}g carbs · {fmt(day.totals.fatG)}g fat · {day.totals.meals}
-			{day.totals.meals === 1 ? 'meal' : 'meals'}
-		</p>
-		{#if day.totals.partial}
-			<p class="split muted">Some meals have no estimate yet — the totals run low.</p>
-		{/if}
-	</section>
-
-	{#if day.meals.length === 0}
+	{#if nothingLogged}
 		<section class="card empty">
-			<p>Nothing logged for this day.</p>
+			<p>Nothing logged in the last {o.weeks.length} weeks.</p>
 			<p class="muted">
 				Tell your agent what you ate — “ground beef burrito for lunch, three ice cream sandwiches
 				after dinner” — and it lands here with the macros estimated.
 			</p>
 		</section>
 	{:else}
-		<ul class="meals">
-			{#each day.meals as m (m.id)}
-				<li class="card meal">
-					<header>
-						<span class="slot">{m.slot ?? 'Meal'}</span>
-						{#if m.calories != null}<span class="kcal num">{kcal(m.calories)} kcal</span>{/if}
-					</header>
-					<p class="desc">{m.description}</p>
-					{#if m.proteinG != null || m.carbsG != null || m.fatG != null}
-						<p class="macros num">
-							{#if m.proteinG != null}<span class="prot">{fmt(m.proteinG)}g protein</span>{/if}
-							{#if m.carbsG != null || m.fatG != null}
-								<span class="rest"
-									>{[
-										m.carbsG == null ? null : `${fmt(m.carbsG)}c`,
-										m.fatG == null ? null : `${fmt(m.fatG)}f`
-									]
-										.filter(Boolean)
-										.join(' · ')}</span
-								>
-							{/if}
-						</p>
-					{:else}
-						<p class="macros muted">no estimate yet</p>
-					{/if}
-					{#if m.notes}<p class="notes muted">{m.notes}</p>{/if}
-				</li>
-			{/each}
-		</ul>
-	{/if}
+		<section class="card recent">
+			{#if o.window.avgProteinG != null && o.window.avgCalories != null}
+				<p class="headline">
+					<span class="hero num" class:hit={hit(o.window.avgProteinG)}
+						>{fmtG(o.window.avgProteinG)}<span class="unit">g protein avg</span></span
+					>
+					<span class="sub num"
+						>{kcal(o.window.avgCalories)} kcal avg · {o.window.hitDays}/{o.days.length} days hit</span
+					>
+				</p>
+			{:else}
+				<p class="headline sub">Nothing logged in the last {o.days.length} days.</p>
+			{/if}
 
-	<p class="foot muted">
-		Macros are your agent’s estimate of what you described — ask it to fix any that look wrong.
-	</p>
+			<div class="strip" style:--mark-top={markFromTop}>
+				{#each o.days as d (d.date)}
+					<a class="col" href="/meals/{d.date}" aria-label={describe(d)} title={describe(d)}>
+						<span class="bar">
+							{#if d.totals}
+								<span
+									class="fill"
+									class:hit={hit(d.totals.proteinG)}
+									style:height="{barPct(d.totals.proteinG)}%"
+								></span>
+							{/if}
+						</span>
+						<span class="dow" class:today={d.date === data.today}>{initial(d.date)}</span>
+					</a>
+				{/each}
+				<span class="mark" aria-hidden="true"></span>
+			</div>
+		</section>
+
+		<section class="card weeks">
+			<h2 class="section-title">By week</h2>
+			<ul>
+				{#each o.weeks as w (w.monday)}
+					<li>
+						<div class="wrow">
+							<span class="range num">{weekLabel(w.monday)}</span>
+							{#if w.avgProteinG != null}
+								<span class="wprot num" class:hit={hit(w.avgProteinG)}>{fmtG(w.avgProteinG)}g</span>
+							{:else}
+								<span class="none">nothing logged</span>
+							{/if}
+						</div>
+						{#if w.avgCalories != null}
+							<div class="wmeta num">
+								{kcal(w.avgCalories)} kcal · {w.loggedDays}/7 logged · {w.hitDays} hit
+							</div>
+						{/if}
+					</li>
+				{/each}
+			</ul>
+		</section>
+	{/if}
 </main>
 
 <style>
@@ -137,153 +127,138 @@
 		gap: var(--sp-4);
 	}
 
-	.daynav {
-		display: grid;
-		grid-template-columns: var(--tap) 1fr var(--tap);
-		align-items: center;
-		gap: var(--sp-2);
-	}
-	.dlabel {
-		text-align: center;
-	}
-	.step {
-		font-family: var(--font-display);
-		font-size: var(--text-xl);
-		color: var(--chalk-dim);
-		text-decoration: none;
-		min-height: var(--tap);
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		border-radius: var(--r-md);
-		border: var(--border);
-	}
-	.step.off {
-		opacity: 0.3;
-		border-color: transparent;
-	}
-
-	/* ---- day totals ---- */
-	.totals {
+	/* ---- the 14-day window ---- */
+	.headline {
+		margin: 0;
 		display: flex;
 		flex-direction: column;
-		gap: var(--sp-2);
+		gap: var(--sp-1);
 	}
-	.row {
-		display: flex;
-		align-items: baseline;
-		justify-content: space-between;
-		gap: var(--sp-3);
-	}
-	.row.second {
-		margin-top: var(--sp-3);
-	}
-	.big {
+	.hero {
 		font-size: var(--text-2xl);
 		font-weight: 600;
-		color: var(--chalk); /* the number is the hero even when it's short of target */
 		line-height: 1.1;
-	}
-	.mid {
-		font-size: var(--text-lg);
 		color: var(--chalk);
 	}
-	.big.hit,
-	.mid.hit {
+	.hero.hit {
 		color: var(--success);
 	}
-	.tgt {
+	.unit {
+		font-family: var(--font-display);
 		font-size: var(--text-sm);
-		color: var(--chalk-faint);
-		margin-left: 0.35rem;
+		font-weight: 600;
+		text-transform: uppercase;
+		letter-spacing: 0.1em;
+		color: var(--chalk-dim);
+		margin-left: var(--sp-2);
 	}
-	.track {
+	.sub {
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
+	}
+
+	.strip {
+		--plot: 96px;
 		position: relative;
-		height: 12px;
-		background: var(--surface-2);
-		border-radius: var(--r-pill);
-		overflow: hidden;
+		display: grid;
+		grid-template-columns: repeat(14, 1fr);
+		gap: 2px;
+		margin-top: var(--sp-4);
 	}
-	.track.thin {
-		height: 8px;
+	.col {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		gap: var(--sp-1);
+		min-height: var(--tap);
+		text-decoration: none;
+		border-radius: var(--r-sm);
+	}
+	.bar {
+		width: 70%;
+		height: var(--plot);
+		display: flex;
+		align-items: flex-end;
+		background: var(--surface-2);
+		border-radius: 4px 4px 0 0;
+		overflow: hidden;
+		transition: background 0.15s var(--ease);
+	}
+	.col:hover .bar {
+		background: var(--steel);
 	}
 	.fill {
-		height: 100%;
-		background: var(--success);
-		opacity: 0.42; /* below target — same "opacity carries it" rule as TargetTrack */
-		border-radius: var(--r-pill);
-		transition: width 0.45s var(--ease);
+		width: 100%;
+		min-height: 3px; /* a logged day with no estimate still shows it was logged */
+		background: var(--chalk-dim);
+		border-radius: 4px 4px 0 0;
 	}
 	.fill.hit {
-		opacity: 1;
+		background: var(--success);
 	}
 	.mark {
 		position: absolute;
-		top: 0;
-		bottom: 0;
-		width: 2px;
-		background: var(--chalk-dim);
+		left: 0;
+		right: 0;
+		top: calc(var(--plot) * var(--mark-top));
+		border-top: 1px solid var(--chalk-dim);
 		opacity: 0.65;
+		pointer-events: none;
 	}
-	.split {
-		margin: var(--sp-2) 0 0;
-		font-size: var(--text-sm);
+	.dow {
+		font-family: var(--font-display);
+		font-size: var(--text-xs);
+		font-weight: 600;
+		color: var(--chalk-faint);
+		padding-bottom: 2px;
+	}
+	.dow.today {
+		color: var(--chalk);
+		box-shadow: inset 0 -2px 0 var(--chalk);
 	}
 
-	/* ---- the day's meals ---- */
-	.meals {
+	/* ---- by week ---- */
+	.weeks ul {
 		list-style: none;
-		margin: 0;
+		margin: var(--sp-2) 0 0;
 		padding: 0;
-		display: flex;
-		flex-direction: column;
-		gap: var(--sp-3);
 	}
-	.meal header {
+	.weeks li {
+		padding: var(--sp-3) 0;
+		border-top: var(--border);
+	}
+	.weeks li:first-child {
+		border-top: none;
+	}
+	.wrow {
 		display: flex;
 		align-items: baseline;
 		justify-content: space-between;
 		gap: var(--sp-3);
 	}
-	.slot {
-		font-family: var(--font-display);
+	.range {
+		font-size: var(--text-sm);
+		color: var(--chalk);
+	}
+	.wprot {
+		font-size: var(--text-lg);
 		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.12em;
-		font-size: var(--text-sm);
 		color: var(--chalk);
 	}
-	.kcal {
+	.wprot.hit {
+		color: var(--success);
+	}
+	.none {
 		font-size: var(--text-sm);
-		color: var(--chalk-dim);
-	}
-	.desc {
-		margin: var(--sp-2) 0 0;
-		color: var(--chalk);
-	}
-	.macros {
-		margin: var(--sp-2) 0 0;
-		font-size: var(--text-sm);
-		display: flex;
-		gap: var(--sp-3);
-		flex-wrap: wrap;
-	}
-	.prot {
-		color: var(--chalk);
-	}
-	.rest {
 		color: var(--chalk-faint);
 	}
-	.notes {
-		margin: var(--sp-1) 0 0;
-		font-size: var(--text-sm);
+	.wmeta {
+		margin-top: var(--sp-1);
+		font-size: var(--text-xs);
+		color: var(--chalk-dim);
 	}
+
 	.empty p {
 		margin: 0 0 var(--sp-2);
-	}
-	.foot {
-		font-size: var(--text-xs);
-		margin: 0;
-		text-align: center;
 	}
 </style>
