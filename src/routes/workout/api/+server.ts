@@ -5,8 +5,10 @@ import {
 	addSet,
 	deleteSet,
 	finishWorkout,
+	getOrCreateCurrentSession,
 	removeExercise,
 	reorderExercises,
+	setWorkoutTitle,
 	startWorkout,
 	updateSet
 } from '$lib/server/workout';
@@ -58,6 +60,14 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			case 'deleteSet': {
 				await deleteSet(userId, String(body.setId));
 				return json({ ok: true });
+			}
+			case 'newWorkout': {
+				const { status, title } = await getOrCreateCurrentSession(userId);
+				return json({ status, title });
+			}
+			case 'setTitle': {
+				const title = await setWorkoutTitle(userId, (body.title as string | null) ?? null);
+				return json({ title });
 			}
 			case 'startWorkout': {
 				await startWorkout(userId);

@@ -132,6 +132,10 @@ export const api = {
 		}
 	},
 	deleteSet: (setId: string) => post<{ ok: true }>({ action: 'deleteSet', setId }),
+	/** Today's empty session, unless a planned or in-progress one already leads (then that one). */
+	newWorkout: () =>
+		post<{ status: 'planned' | 'active'; title: string | null }>({ action: 'newWorkout' }),
+	setTitle: (title: string) => post<{ title: string | null }>({ action: 'setTitle', title }).then((r) => r.title),
 	startWorkout: () => post<{ ok: true }>({ action: 'startWorkout' }),
 	finishWorkout: () => {
 		catalogCache = null;

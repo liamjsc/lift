@@ -66,7 +66,7 @@ export function todayString(): string {
 }
 
 
-type CurrentSession = {
+export type CurrentSession = {
 	id: string;
 	status: SessionStatus;
 	title: string | null;
@@ -113,16 +113,30 @@ async function getCurrentSession(userId: string): Promise<CurrentSession | null>
  * The session to mutate — the current one (planned or active-today) if any, else a freshly
  * created `active` today session. Adding to a `planned` session keeps it planned (you're
  * editing the queued workout); it only flips to `active` when a set is completed / Start is hit.
+ * "New workout" calls this directly, so it never displaces a queued or in-progress session.
  */
-export async function getOrCreateCurrentSession(userId: string): Promise<string> {
+export async function getOrCreateCurrentSession(userId: string): Promise<CurrentSession> {
 	const current = await getCurrentSession(userId);
-	if (current) return current.id;
+	if (current) return current;
 	const d = requireDb();
+	const date = todayString();
 	const inserted = await d
 		.insert(workoutSession)
-		.values({ userId, date: todayString(), status: 'active', source: 'manual', startedAt: new Date() })
+		.values({ userId, date, status: 'active', source: 'manual', startedAt: new Date() })
 		.returning({ id: workoutSession.id });
-	return inserted[0].id;
+	return { id: inserted[0].id, status: 'active', title: null, date };
+}
+
+/** Rename the in-progress workout; a blank title clears it. Returns the title as stored. */
+export async function setWorkoutTitle(userId: string, raw: string | null): Promise<string | null> {
+	const title = raw?.trim().slice(0, 80) || null;
+	const current = await getCurrentSession(userId);
+	if (current?.status !== 'active') throw new Error('no workout in progress');
+	await requireDb()
+		.update(workoutSession)
+		.set({ title })
+		.where(eq(workoutSession.id, current.id));
+	return title;
 }
 
 /** Start the upcoming (planned) workout: flip it to active, date today, stamp startedAt. */
@@ -363,7 +377,7 @@ async function assertOwnedSet(
  */
 export async function addExercise(userId: string, exerciseId: string): Promise<ExerciseCard> {
 	const d = requireDb();
-	const sessionId = await getOrCreateCurrentSession(userId);
+	const sessionId = (await getOrCreateCurrentSession(userId)).id;
 	const nextOrder = await d
 		.select({ m: max(sessionExercise.orderIndex) })
 		.from(sessionExercise)

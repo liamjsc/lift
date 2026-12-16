@@ -161,7 +161,6 @@
 		const run = adding.then(async () => {
 			try {
 				exercises.push(await api.addExercise(exerciseId));
-				if (status === null) status = 'active'; // first manual add starts a session
 				return true;
 			} catch (e) {
 				fail(e);
@@ -170,6 +169,48 @@
 		});
 		adding = run;
 		return run;
+	}
+
+	// "New workout": today's empty session, then the picker. Offered only when nothing is queued or
+	// in progress, so the server hands back an existing session only if one appeared since load.
+	let starting = $state(false);
+	async function newWorkout() {
+		starting = true;
+		try {
+			const s = await api.newWorkout();
+			if (s.status !== 'active') return location.reload();
+			status = 'active';
+			title = s.title;
+			sheetOpen = true;
+		} catch (e) {
+			fail(e);
+		} finally {
+			starting = false;
+		}
+	}
+
+	let editingTitle = $state(false);
+	let titleDraft = $state('');
+	function editTitle() {
+		titleDraft = title ?? '';
+		editingTitle = true;
+	}
+	async function saveTitle() {
+		if (!editingTitle) return;
+		editingTitle = false;
+		const prev = title;
+		title = titleDraft.trim() || null;
+		if (title === prev) return;
+		try {
+			title = await api.setTitle(titleDraft);
+		} catch (e) {
+			title = prev;
+			fail(e);
+		}
+	}
+	function onTitleKey(e: KeyboardEvent) {
+		if (e.key === 'Enter') (e.currentTarget as HTMLInputElement).blur();
+		if (e.key === 'Escape') editingTitle = false;
 	}
 
 	// Load a Workout Template from the active regimen into the upcoming session, then refresh.
@@ -188,10 +229,13 @@
 
 	let eyebrow = $derived(status === 'planned' ? 'Upcoming workout' : "Today's workout");
 	let heading = $derived(
-		status === 'planned' ? (title ?? 'Planned workout') : (title ?? dateLabel)
+		title ?? (status === 'planned' ? 'Planned workout' : status === 'active' ? 'Workout' : dateLabel)
 	);
 	// Bottom thumb-zone shows the rest timer while counting, else the primary lifecycle action.
-	let showActionBar = $derived(!restActive && (status === 'planned' || status === 'active'));
+	// An in-progress workout with nothing in it has nothing to finish.
+	let showActionBar = $derived(
+		!restActive && (status === 'planned' || (status === 'active' && exercises.length > 0))
+	);
 </script>
 
 <svelte:head>
@@ -200,7 +244,26 @@
 
 <header class="pagehead">
 	<span class="eyebrow">{eyebrow}</span>
-	<h1 class="page-title">{heading}</h1>
+	{#if editingTitle}
+		<input
+			class="page-title title-input"
+			aria-label="Workout name"
+			placeholder="Workout"
+			maxlength="80"
+			bind:value={titleDraft}
+			onblur={saveTitle}
+			onkeydown={onTitleKey}
+			{@attach (el) => el.focus()}
+		/>
+	{:else if status === 'active'}
+		<h1 class="page-title">
+			<button class="title-btn" title="Rename workout" onclick={editTitle}
+				>{heading}<span class="edit" aria-hidden="true">✎</span></button
+			>
+		</h1>
+	{:else}
+		<h1 class="page-title">{heading}</h1>
+	{/if}
 	{#if status === 'planned'}
 		<span class="badge num"
 			>Ready to start · {exercises.length} exercise{exercises.length === 1 ? '' : 's'}</span
@@ -209,7 +272,7 @@
 </header>
 
 <main class:resting={restActive} class:hasbar={showActionBar}>
-	{#if exercises.length === 0}
+	{#if status === null}
 		{#if data.regimen && data.regimen.templates.length}
 			<section class="picklist">
 				<div class="eyebrow">{data.regimen.name}</div>
@@ -230,10 +293,12 @@
 		<div class="empty">
 			<p class="sub">
 				{data.regimen && data.regimen.templates.length
-					? 'Or start from scratch —'
-					: 'No workout queued. Ask your agent to set up your regimen, or'} add an exercise:
+					? 'Or build your own from your exercises:'
+					: 'No workout queued. Build one from your exercises, or ask your agent to set up a regimen.'}
 			</p>
-			<button class="primary" onclick={() => (sheetOpen = true)}>+ Add an exercise</button>
+			<button class="primary" onclick={newWorkout} disabled={starting}
+				>{starting ? 'Starting…' : 'New workout'}</button
+			>
 		</div>
 	{:else}
 		{#snippet exCard(card: Card, i: number)}
@@ -308,6 +373,37 @@
 	}
 	.page-title {
 		margin: 0.15rem 0 0;
+	}
+	.title-btn {
+		display: inline-flex;
+		align-items: baseline;
+		gap: var(--sp-2);
+		min-height: var(--tap);
+		padding: 0;
+		border: none;
+		background: none;
+		color: inherit;
+		font: inherit;
+		letter-spacing: inherit;
+		text-align: left;
+		cursor: text;
+	}
+	.edit {
+		font-size: var(--text-base);
+		color: var(--chalk-faint);
+	}
+	.title-input {
+		display: block;
+		width: 100%;
+		min-height: var(--tap);
+		padding: 0 var(--sp-3);
+		border: var(--border);
+		border-radius: var(--r-sm);
+		background: var(--surface-2);
+		color: var(--chalk);
+	}
+	.title-input::placeholder {
+		color: var(--chalk-faint);
 	}
 	.badge {
 		display: inline-block;
