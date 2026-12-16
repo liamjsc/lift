@@ -22,6 +22,7 @@
 		"demo:seed": "node --env-file=.env scripts/demo-seed.mjs"
 	},
 	"devDependencies": {
+		"@electric-sql/pglite": "^0.5.17",
 		"@sveltejs/adapter-vercel": "^6.3.4",
 		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",

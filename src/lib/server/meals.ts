@@ -305,7 +305,7 @@ export function validateMealPatch(body: unknown): { patch: MealPatch } | { probl
 const n = (v: unknown): number | null => (v == null ? null : Number(v));
 
 /** Guard before an id lands in a uuid comparison — a malformed id is a miss, not a 500. */
-const isUuid = (v: string) =>
+export const isUuid = (v: string) =>
 	/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 
 type Row = {
