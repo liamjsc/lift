@@ -32,7 +32,11 @@ export const GET: RequestHandler = async ({ url }) => {
 			setUpcoming: { method: 'POST', path: '/api/workouts', auth: 'bearer' },
 			getUpcoming: { method: 'GET', path: '/api/workouts', auth: 'bearer' },
 			clearUpcoming: { method: 'DELETE', path: '/api/workouts', auth: 'bearer' },
-			searchExercises: { method: 'GET', path: '/api/exercises?q=', auth: 'bearer' },
+			searchExercises: {
+				method: 'GET',
+				path: '/api/exercises?q=&group=&muscle=&force=&sort=used|name&limit=',
+				auth: 'bearer'
+			},
 			getGoals: { method: 'GET', path: '/api/goals', auth: 'bearer' },
 			setGoals: { method: 'POST', path: '/api/goals', auth: 'bearer' },
 			importHistory: { method: 'POST', path: '/api/import', auth: 'bearer' },

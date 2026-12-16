@@ -7,18 +7,9 @@ import {
 	finishWorkout,
 	removeExercise,
 	reorderExercises,
-	searchExercises,
 	startWorkout,
 	updateSet
 } from '$lib/server/workout';
-
-/** GET /workout/api?q=...  → exercise catalog search for the add-exercise picker. */
-export const GET: RequestHandler = async ({ url, locals }) => {
-	if (!locals.user) throw error(401, 'not authenticated');
-	const q = url.searchParams.get('q') ?? '';
-	const results = await searchExercises(q);
-	return json({ results });
-};
 
 /**
  * POST /workout/api  → single mutation dispatcher. Body: { action, ...args }.

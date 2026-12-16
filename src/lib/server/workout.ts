@@ -4,6 +4,7 @@ import { db } from './db';
 import { exercise, exerciseAlias, sessionExercise, setEntry, workoutSession } from './db/schema';
 import { logActivity } from './activity';
 import { logFreeform, validateFreeformInput, type Intensity } from './freeform';
+import { suggestExercises } from './exercises';
 
 /**
  * Server-side data + mutation helpers for the active-workout screen (Phase 4 / 4c).
@@ -476,39 +477,6 @@ export async function deleteSet(userId: string, setId: string): Promise<void> {
 	await d.delete(setEntry).where(eq(setEntry.id, setId));
 }
 
-/** Catalog search for the add-exercise picker. Matches name or alias, prefix-weighted. */
-export async function searchExercises(
-	q: string,
-	limit = 30
-): Promise<{ id: string; name: string; loadType: string; equipment: string | null }[]> {
-	const d = requireDb();
-	const term = q.trim();
-	if (!term) {
-		const rows = await d
-			.select({
-				id: exercise.id,
-				name: exercise.name,
-				loadType: exercise.loadType,
-				equipment: exercise.equipment
-			})
-			.from(exercise)
-			.orderBy(asc(exercise.name))
-			.limit(limit);
-		return rows;
-	}
-	const like = `%${term.toLowerCase()}%`;
-	const prefix = `${term.toLowerCase()}%`;
-	const result = await d.execute(sql`
-		select e.id, e.name, e.load_type as "loadType", e.equipment
-		from exercise e
-		where e.name ilike ${like}
-		   or exists (select 1 from exercise_alias a where a.exercise_id = e.id and a.alias ilike ${like})
-		order by (e.name ilike ${prefix}) desc, length(e.name) asc, e.name asc
-		limit ${limit}
-	`);
-	return result.rows as { id: string; name: string; loadType: string; equipment: string | null }[];
-}
-
 // ----- Phase 4c: agent-authored "upcoming" workouts ---------------------------------------
 
 /** Resolve an exercise by exact (case-insensitive) name or alias. Null if no match. */
@@ -669,18 +637,14 @@ export async function createUpcomingWorkout(
 
 	// Resolve all exercises up front.
 	const resolved: { exerciseId: string; sets: UpcomingSpec['exercises'][number]['sets'] }[] = [];
-	const unresolved: { name: string; suggestions: string[] }[] = [];
+	const missing: string[] = [];
 	for (const ex of spec.exercises) {
 		let id = ex.exerciseId ?? null;
 		if (!id && ex.name) id = await resolveExerciseByName(ex.name);
-		if (!id) {
-			const sugg = ex.name ? await searchExercises(ex.name, 5) : [];
-			unresolved.push({ name: ex.name ?? '(no name)', suggestions: sugg.map((s) => s.name) });
-		} else {
-			resolved.push({ exerciseId: id, sets: ex.sets ?? [] });
-		}
+		if (!id) missing.push(ex.name ?? '(no name)');
+		else resolved.push({ exerciseId: id, sets: ex.sets ?? [] });
 	}
-	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+	if (missing.length) throw new UnresolvedExercisesError(await suggestExercises(userId, missing));
 
 	// Handle an existing upcoming workout.
 	const existing = await d
@@ -954,20 +918,17 @@ export async function importHistory(
 		cache.set(key, id);
 		return id;
 	};
-	const unresolved: { name: string; suggestions: string[] }[] = [];
-	const flagged = new Set<string>();
+	const missing = new Map<string, string>(); // lowercased → as first written
 	for (const wk of spec.workouts) {
 		for (const ex of wk.exercises ?? []) {
 			if (ex.exerciseId || !ex.name) continue;
 			const id = await resolve(ex.name);
-			if (!id && !flagged.has(ex.name.toLowerCase())) {
-				flagged.add(ex.name.toLowerCase());
-				const sugg = await searchExercises(ex.name, 5);
-				unresolved.push({ name: ex.name, suggestions: sugg.map((s) => s.name) });
-			}
+			if (!id && !missing.has(ex.name.toLowerCase())) missing.set(ex.name.toLowerCase(), ex.name);
 		}
 	}
-	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+	if (missing.size) {
+		throw new UnresolvedExercisesError(await suggestExercises(userId, [...missing.values()]));
+	}
 
 	let imported = 0;
 	let skipped = 0;

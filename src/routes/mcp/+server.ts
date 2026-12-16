@@ -7,7 +7,6 @@ import { DEVICE_GRANT_SCOPES } from '$lib/server/device';
 import { clientRegisteredAt } from '$lib/server/oauth';
 import { effectiveScopes, parseScopes, type LiftAccess } from '$lib/server/scopes';
 import {
-	searchExercises,
 	createUpcomingWorkout,
 	getUpcomingWorkout,
 	clearUpcomingWorkout,
@@ -32,6 +31,9 @@ import {
 	loadTemplate
 } from '$lib/server/templates';
 import { getGoals, setGoals, validateGoalsInput } from '$lib/server/dashboard';
+import { findExercises } from '$lib/server/exercises';
+import { parseExerciseQuery } from '$lib/exerciseQuery';
+import { BIG6 } from '$lib/muscles';
 import { getReviewSessions } from '$lib/server/history';
 import { logActivity, validateActivityInput } from '$lib/server/activity';
 import { logFreeform, validateFreeformInput } from '$lib/server/freeform';
@@ -127,9 +129,24 @@ const mcpHandler = createMcpHandler(
 		tool(
 			'read',
 			'search_exercises',
-			'Search the lift exercise catalog to resolve or disambiguate an exercise name before writing a workout or template. Returns matching canonical names.',
-			{ query: z.string().describe('Partial or full exercise name, e.g. "incline press"') },
-			async ({ query }) => ok({ results: await searchExercises((query as string) ?? '') })
+			"Search the lift exercise catalog to resolve or disambiguate an exercise name before writing a workout or template, or to list exercises by muscle and push/pull. Returns canonical names with their muscles, force, and the user's usedCount (sessions in the last year), lastUsed, and starred.",
+			{
+				query: z
+					.string()
+					.optional()
+					.describe('Partial or full exercise name, e.g. "incline press", or a muscle word like "rhomboids"'),
+				group: z.enum(BIG6).optional().describe('Big-6 group; matches primary or secondary muscle, primary first'),
+				muscle: z
+					.string()
+					.optional()
+					.describe('specific muscle(s), comma-separated, e.g. "lats" or "middle back, traps"; synonyms like "upper back" work'),
+				force: z.enum(['push', 'pull', 'static']).optional()
+			},
+			async (args, userId) => {
+				const parsed = parseExerciseQuery({ q: args.query, group: args.group, muscle: args.muscle, force: args.force });
+				if ('problems' in parsed) return fail({ error: 'invalid_search', problems: parsed.problems });
+				return ok({ results: await findExercises(userId, parsed.query) });
+			}
 		);
 
 		// ----- read the user's training -----

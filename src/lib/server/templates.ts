@@ -10,12 +10,8 @@ import {
 	exercise,
 	feedItem
 } from './db/schema';
-import {
-	resolveExerciseByName,
-	searchExercises,
-	todayString,
-	UnresolvedExercisesError
-} from './workout';
+import { resolveExerciseByName, todayString, UnresolvedExercisesError } from './workout';
+import { suggestExercises } from './exercises';
 
 /**
  * Workout Templates, Regimens, and the Coach Feed (spec: vault
@@ -341,19 +337,18 @@ export function validateTemplatePatch(
 
 /** Resolve every exercise line to a catalog id, or throw UnresolvedExercisesError (→ 422). */
 async function resolveTemplateExercises(
+	userId: string,
 	exercises: TemplateSpec['exercises']
 ): Promise<{ exerciseId: string; ex: TemplateSpec['exercises'][number] }[]> {
 	const resolved: { exerciseId: string; ex: TemplateSpec['exercises'][number] }[] = [];
-	const unresolved: { name: string; suggestions: string[] }[] = [];
+	const missing: string[] = [];
 	for (const ex of exercises) {
 		let id = ex.exerciseId ?? null;
 		if (!id && ex.name) id = await resolveExerciseByName(ex.name);
-		if (!id) {
-			const sugg = ex.name ? await searchExercises(ex.name, 5) : [];
-			unresolved.push({ name: ex.name ?? '(no name)', suggestions: sugg.map((s) => s.name) });
-		} else resolved.push({ exerciseId: id, ex });
+		if (!id) missing.push(ex.name ?? '(no name)');
+		else resolved.push({ exerciseId: id, ex });
 	}
-	if (unresolved.length) throw new UnresolvedExercisesError(unresolved);
+	if (missing.length) throw new UnresolvedExercisesError(await suggestExercises(userId, missing));
 	return resolved;
 }
 
@@ -367,7 +362,7 @@ export async function createTemplate(userId: string, spec: TemplateSpec): Promis
 		.limit(1);
 	if (!reg) throw new Error('regimen not found');
 
-	const resolved = await resolveTemplateExercises(spec.exercises);
+	const resolved = await resolveTemplateExercises(userId, spec.exercises);
 
 	// Position at the end of the regimen unless an explicit orderIndex is given, so a template's
 	// place in the sequence is stable (not creation-order roulette).
@@ -427,7 +422,7 @@ export async function updateTemplate(
 	if (!t) return null;
 
 	if (patch.exercises) {
-		const resolved = await resolveTemplateExercises(patch.exercises);
+		const resolved = await resolveTemplateExercises(userId, patch.exercises);
 		await d.delete(templateExercise).where(eq(templateExercise.templateId, templateId));
 		await d.insert(templateExercise).values(
 			resolved.map((r, i) => ({

@@ -1,34 +1,18 @@
 <script lang="ts">
-	import { api, type ExerciseSearchResult } from '$lib/workoutClient';
+	import { api } from '$lib/workoutClient';
+	import { EMPTY_QUERY, queryExercises, type CatalogExercise } from '$lib/exerciseQuery';
 
 	let { onpick, onclose }: { onpick: (id: string) => void; onclose: () => void } = $props();
 
 	let q = $state('');
-	let results = $state<ExerciseSearchResult[]>([]);
-	let loading = $state(false);
-	let token = 0;
-
-	async function run(query: string) {
-		const mine = ++token;
-		loading = true;
-		try {
-			const r = await api.search(query);
-			if (mine === token) results = r;
-		} catch {
-			if (mine === token) results = [];
-		} finally {
-			if (mine === token) loading = false;
-		}
-	}
-
-	let timer: ReturnType<typeof setTimeout>;
-	function onInput() {
-		clearTimeout(timer);
-		timer = setTimeout(() => run(q), 180);
-	}
+	let catalog = $state<CatalogExercise[] | null>(null);
+	let loading = $derived(catalog === null);
+	let results = $derived(
+		catalog ? queryExercises(catalog, { ...EMPTY_QUERY, q, sort: 'used' }).slice(0, 50) : []
+	);
 
 	$effect(() => {
-		run(''); // initial list
+		api.catalog().then((c) => (catalog = c), () => (catalog = []));
 	});
 </script>
 
@@ -41,7 +25,6 @@
 			type="text"
 			placeholder="Search exercises…"
 			bind:value={q}
-			oninput={onInput}
 			autocomplete="off"
 			autocapitalize="none"
 			autocorrect="off"

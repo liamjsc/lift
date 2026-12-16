@@ -1,3 +1,5 @@
+import type { CatalogExercise } from './exerciseQuery';
+
 // Browser-side wrappers for the /workout/api mutation endpoint. Each helper performs the
 // network round-trip and returns the server's canonical row(s); callers do optimistic UI
 // and reconcile ids/values from the response.
@@ -22,13 +24,6 @@ export type ExerciseCard = {
 	sets: SetRow[];
 	previous: PrevSet[];
 	previousDate: string | null;
-};
-
-export type ExerciseSearchResult = {
-	id: string;
-	name: string;
-	loadType: string;
-	equipment: string | null;
 };
 
 async function post<T>(payload: Record<string, unknown>): Promise<T> {
@@ -129,11 +124,11 @@ export const api = {
 	deleteSet: (setId: string) => post<{ ok: true }>({ action: 'deleteSet', setId }),
 	startWorkout: () => post<{ ok: true }>({ action: 'startWorkout' }),
 	finishWorkout: () => post<{ ok: true; sessionId: string | null }>({ action: 'finishWorkout' }),
-	search: async (q: string): Promise<ExerciseSearchResult[]> => {
-		const res = await fetch(`/workout/api?q=${encodeURIComponent(q)}`);
-		if (!res.ok) throw new Error('search failed');
-		const data = (await res.json()) as { results: ExerciseSearchResult[] };
-		return data.results;
+	/** The whole catalog with the user's usage, most-used first, for the picker to filter locally. */
+	catalog: async (): Promise<CatalogExercise[]> => {
+		const res = await fetch('/api/exercises?sort=used&limit=1000');
+		if (!res.ok) throw new Error('could not load exercises');
+		return ((await res.json()) as { results: CatalogExercise[] }).results;
 	}
 };
 
