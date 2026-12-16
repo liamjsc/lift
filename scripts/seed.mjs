@@ -33,7 +33,7 @@ const EQUIP_TO_LOAD = {
 	other: 'other'
 };
 
-const rows = []; // { slug, name, loadType, equipment, category, muscle, source, parent, aliases[] }
+const rows = []; // { slug, name, loadType, equipment, category, muscle, secondary[], force, mechanic, source, parent, aliases[] }
 const takenSlugs = new Set();
 const takenAlias = new Set(); // lowercased
 
@@ -53,6 +53,9 @@ for (const m of vaultMovements) {
 		equipment: null,
 		category: m.category,
 		muscle: m.muscle,
+		secondary: m.secondary,
+		force: m.force,
+		mechanic: m.mechanic,
 		source: 'vault',
 		parent: m.parent ?? null,
 		aliases: m.aliases
@@ -86,6 +89,9 @@ for (const ex of fed) {
 		equipment: ex.equipment ?? null,
 		category: ex.category ?? null,
 		muscle: (ex.primaryMuscles && ex.primaryMuscles[0]) || null,
+		secondary: ex.secondaryMuscles ?? [],
+		force: ex.force ?? null,
+		mechanic: ex.mechanic ?? null,
 		source: 'free-exercise-db',
 		parent: null,
 		aliases: []
@@ -96,16 +102,19 @@ console.log(`rows to upsert: ${rows.length} (vault ${vaultMovements.length} + fe
 
 // 3. Upsert exercises.
 await sql`
-	INSERT INTO exercise (slug, name, load_type, equipment, category, primary_muscle, source)
-	SELECT * FROM UNNEST(
+	INSERT INTO exercise (slug, name, load_type, equipment, category, primary_muscle, secondary_muscles, force, mechanic, source)
+	SELECT slug, name, load_type, equipment, category, primary_muscle, secondary::jsonb, force, mechanic, source FROM UNNEST(
 		${rows.map((r) => r.slug)}::text[],
 		${rows.map((r) => r.name)}::text[],
 		${rows.map((r) => r.loadType)}::load_type[],
 		${rows.map((r) => r.equipment)}::text[],
 		${rows.map((r) => r.category)}::text[],
 		${rows.map((r) => r.muscle)}::text[],
+		${rows.map((r) => JSON.stringify(r.secondary))}::text[],
+		${rows.map((r) => r.force)}::text[],
+		${rows.map((r) => r.mechanic)}::text[],
 		${rows.map((r) => r.source)}::text[]
-	)
+	) AS t(slug, name, load_type, equipment, category, primary_muscle, secondary, force, mechanic, source)
 	ON CONFLICT (slug) DO NOTHING
 `;
 

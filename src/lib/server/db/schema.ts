@@ -14,7 +14,8 @@ import {
 	jsonb,
 	uniqueIndex,
 	index,
-	primaryKey
+	primaryKey,
+	check
 } from 'drizzle-orm/pg-core';
 
 /**
@@ -230,13 +231,21 @@ export const exercise = pgTable(
 		equipment: text('equipment'),
 		category: text('category'), // strength | plyometrics | mobility | ...
 		primaryMuscle: text('primary_muscle'),
+		// Tags for the exercise picker's filters (0014), from free-exercise-db or the vault registry.
+		secondaryMuscles: jsonb('secondary_muscles').$type<string[]>().notNull().default([]),
+		force: text('force').$type<'push' | 'pull' | 'static'>(),
+		mechanic: text('mechanic').$type<'compound' | 'isolation'>(),
 		// Genuine variants (incline vs standing) share a parent for trend grouping.
 		parentExerciseId: uuid('parent_exercise_id'),
 		source: text('source'), // 'free-exercise-db' | 'vault' | 'custom'
 		isCustom: boolean('is_custom').notNull().default(false),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow()
 	},
-	(t) => [uniqueIndex('exercise_slug_uq').on(t.slug)]
+	(t) => [
+		uniqueIndex('exercise_slug_uq').on(t.slug),
+		check('exercise_force_check', sql`${t.force} in ('push', 'pull', 'static')`),
+		check('exercise_mechanic_check', sql`${t.mechanic} in ('compound', 'isolation')`)
+	]
 );
 
 /**
