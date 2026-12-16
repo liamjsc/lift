@@ -92,6 +92,16 @@ export async function flushRetryQueue(): Promise<void> {
 	}
 }
 
+// The picker's catalog, fetched once and reused across opens. Finishing a workout changes the
+// usage counts, so it drops the copy.
+let catalogCache: Promise<CatalogExercise[]> | null = null;
+
+async function fetchCatalog(): Promise<CatalogExercise[]> {
+	const res = await fetch('/api/exercises?sort=used&limit=1000');
+	if (!res.ok) throw new Error('could not load exercises');
+	return ((await res.json()) as { results: CatalogExercise[] }).results;
+}
+
 export const api = {
 	addExercise: (exerciseId: string) =>
 		post<{ card: ExerciseCard }>({ action: 'addExercise', exerciseId }).then((r) => r.card),
@@ -123,13 +133,16 @@ export const api = {
 	},
 	deleteSet: (setId: string) => post<{ ok: true }>({ action: 'deleteSet', setId }),
 	startWorkout: () => post<{ ok: true }>({ action: 'startWorkout' }),
-	finishWorkout: () => post<{ ok: true; sessionId: string | null }>({ action: 'finishWorkout' }),
-	/** The whole catalog with the user's usage, most-used first, for the picker to filter locally. */
-	catalog: async (): Promise<CatalogExercise[]> => {
-		const res = await fetch('/api/exercises?sort=used&limit=1000');
-		if (!res.ok) throw new Error('could not load exercises');
-		return ((await res.json()) as { results: CatalogExercise[] }).results;
-	}
+	finishWorkout: () => {
+		catalogCache = null;
+		return post<{ ok: true; sessionId: string | null }>({ action: 'finishWorkout' });
+	},
+	/** The whole catalog with the user's usage, for the picker to filter on the phone. */
+	catalog: (): Promise<CatalogExercise[]> =>
+		(catalogCache ??= fetchCatalog().catch((e) => {
+			catalogCache = null;
+			throw e;
+		}))
 };
 
 /** Format a previous set for the read-only "Previous" column, e.g. "135 × 8". */

@@ -154,15 +154,22 @@
 		api.reorderExercises(next.map((c) => c.sessionExerciseId)).catch(fail);
 	}
 
-	async function pickExercise(exerciseId: string) {
-		sheetOpen = false;
-		try {
-			const card = await api.addExercise(exerciseId);
-			exercises.push(card);
-			if (status === null) status = 'active'; // first manual add starts a session
-		} catch (e) {
-			fail(e);
-		}
+	// Adds from the picker run one at a time in tap order: the first may create today's session,
+	// and each takes the next position.
+	let adding: Promise<unknown> = Promise.resolve();
+	function pickExercise(exerciseId: string): Promise<boolean> {
+		const run = adding.then(async () => {
+			try {
+				exercises.push(await api.addExercise(exerciseId));
+				if (status === null) status = 'active'; // first manual add starts a session
+				return true;
+			} catch (e) {
+				fail(e);
+				return false;
+			}
+		});
+		adding = run;
+		return run;
 	}
 
 	// Load a Workout Template from the active regimen into the upcoming session, then refresh.
