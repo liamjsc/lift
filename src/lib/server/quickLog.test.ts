@@ -9,6 +9,31 @@ vi.mock('./db', () => import('./db/testDb'));
 const { db, migrateTestDb } = await import('./db/testDb');
 const { checkNutrition, createQuickLog, listQuickLogs, nutritionPrompt, nutritionWork, retryQuickLog, NUTRITION_SCHEMA } = await import('./quickLog');
 const { lease } = await import('./work');
+const logsRoute = await import('../../routes/api/quick-logs/+server');
+const retryRoute = await import('../../routes/api/quick-logs/[id]/retry/+server');
+
+type Handler = (event: object) => Promise<Response>;
+const locals = (id: string | null) => ({ user: id ? { id } : null });
+async function call(handler: unknown, event: object) {
+	try {
+		const response = await (handler as Handler)(event);
+		return { status: response.status, body: await response.json() };
+	} catch (thrown) {
+		return { status: (thrown as { status: number }).status, body: null };
+	}
+}
+const postLog = (userId: string | null, body: unknown) =>
+	call(logsRoute.POST, {
+		request: new Request('http://lift.test/api/quick-logs', { method: 'POST', body: JSON.stringify(body) }),
+		locals: locals(userId)
+	});
+const getLogs = (userId: string | null, date: string) => {
+	const url = new URL(`http://lift.test/api/quick-logs?date=${date}`);
+	return call(logsRoute.GET, { url, locals: locals(userId) });
+};
+const retry = (userId: string | null, id: string) => call(retryRoute.POST, { params: { id }, locals: locals(userId) });
+
+beforeAll(migrateTestDb);
 
 describe('nutritionPrompt', () => {
 	const prompt = nutritionPrompt(TEXT, DATE);
@@ -88,7 +113,6 @@ describe('a quick log', () => {
 	};
 
 	beforeAll(async () => {
-		await migrateTestDb();
 		[{ id: userId }, { id: otherId }] = await db
 			.insert(user)
 			.values([{ name: 'Test' }, { name: 'Other' }])
@@ -177,5 +201,55 @@ describe('a quick log', () => {
 		expect(fresh).toMatchObject({ status: 'pending', attempts: 0, prompt: firstItem.prompt, payload: { quickLogId: log.id } });
 		expect((await lease(5)).map((item) => item.id)).toEqual([fresh.id]);
 		expect(await retryQuickLog(userId, log.id)).toBe('not_failed');
+	});
+});
+
+describe('the quick log API', () => {
+	let userId: string;
+
+	beforeAll(async () => {
+		[{ id: userId }] = await db.insert(user).values({ name: 'Api' }).returning({ id: user.id });
+	});
+
+	beforeEach(async () => {
+		await db.delete(quickLog);
+		await db.delete(workItems);
+	});
+
+	it('answers 401 without a session', async () => {
+		expect((await postLog(null, { kind: 'nutrition', text: TEXT, date: DATE })).status).toBe(401);
+		expect((await getLogs(null, DATE)).status).toBe(401);
+		expect((await retry(null, crypto.randomUUID())).status).toBe(401);
+	});
+
+	it('refuses an empty, overlong, or misdated log with a problem per field', async () => {
+		const problems = async (body: unknown) => {
+			const res = await postLog(userId, body);
+			expect(res.status).toBe(400);
+			return res.body.problems;
+		};
+		expect(await problems({ kind: 'nutrition', text: '   ', date: DATE })).toEqual(['"text" is required: what you ate, in your words']);
+		expect(await problems({ kind: 'nutrition', text: 'x'.repeat(2001), date: DATE })).toEqual(['"text" is capped at 2000 characters']);
+		expect(await problems({ kind: 'workout', text: TEXT, date: '2026-02-31' })).toEqual([
+			'"kind" must be one of: nutrition',
+			'"date" must be YYYY-MM-DD, the day the log is for'
+		]);
+		expect(await problems('large burrito')).toEqual(['body must be a JSON object']);
+		expect(await db.select().from(quickLog)).toEqual([]);
+	});
+
+	it('stores a log, lists it for its day, and retries it once it fails', async () => {
+		const created = await postLog(userId, { kind: 'nutrition', text: `  ${TEXT}  `, date: DATE });
+		expect(created).toMatchObject({ status: 201, body: { log: { text: TEXT, date: DATE, status: 'pending' } } });
+		const { id } = created.body.log;
+
+		expect(await getLogs(userId, DATE)).toMatchObject({ status: 200, body: { date: DATE, logs: [{ id, status: 'pending' }] } });
+		expect((await getLogs(userId, '2026-12-14')).body.logs).toEqual([]);
+		expect((await getLogs(userId, 'today')).status).toBe(400);
+
+		expect((await retry(userId, id)).status).toBe(409);
+		await db.update(quickLog).set({ status: 'failed', error: 'result is not JSON' }).where(eq(quickLog.id, id));
+		expect(await retry(userId, id)).toMatchObject({ status: 200, body: { log: { id, status: 'pending', error: null } } });
+		expect((await retry(userId, crypto.randomUUID())).status).toBe(404);
 	});
 });

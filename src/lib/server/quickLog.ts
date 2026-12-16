@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from './db';
 import type { QuickLogKind, WorkModel } from './db/schema';
-import { isUuid } from './meals';
+import { isDateString, isUuid } from './meals';
 import type { Checked, WorkHandler, WorkRow } from './work';
 
 /**
@@ -29,7 +29,7 @@ export type QuickLog = {
 	doneAt: string | null;
 };
 
-export const QUICK_LOG_KINDS = ['nutrition'] as const satisfies readonly QuickLogKind[];
+const QUICK_LOG_KINDS: readonly QuickLogKind[] = ['nutrition'];
 export const MAX_TEXT = 2000;
 
 function requireDb() {
@@ -246,6 +246,22 @@ async function markFailed(item: WorkRow, error: string) {
 }
 
 // ---- the log ------------------------------------------------------------------------------------
+
+export type QuickLogInput = { kind: QuickLogKind; text: string; date: string };
+
+/** The body of POST /api/quick-logs, with a problem per bad field (400). */
+export function validateQuickLogInput(body: unknown): { input: QuickLogInput } | { problems: string[] } {
+	if (!isObject(body)) return { problems: ['body must be a JSON object'] };
+	const problems: string[] = [];
+	const kind = body.kind as QuickLogKind;
+	if (!QUICK_LOG_KINDS.includes(kind)) problems.push(`"kind" must be one of: ${QUICK_LOG_KINDS.join(', ')}`);
+	const text = typeof body.text === 'string' ? body.text.trim() : '';
+	if (!text) problems.push('"text" is required: what you ate, in your words');
+	else if (text.length > MAX_TEXT) problems.push(`"text" is capped at ${MAX_TEXT} characters`);
+	const date = typeof body.date === 'string' ? body.date : '';
+	if (!isDateString(date)) problems.push('"date" must be YYYY-MM-DD, the day the log is for');
+	return problems.length ? { problems } : { input: { kind, text, date } };
+}
 
 const KINDS: Record<QuickLogKind, { model: WorkModel; prompt(text: string, date: string): string; schema: object }> = {
 	nutrition: { model: 'sonnet', prompt: nutritionPrompt, schema: NUTRITION_SCHEMA }
