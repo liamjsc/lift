@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from './db';
 import { todayString } from './workout';
-import { BIG6, isBig6, type MuscleGroup } from './dashboard';
+import { BIG6, isBig6, type MuscleGroup } from '$lib/muscles';
 
 /**
  * Freeform sessions (2026-08-15): a LIFTING session logged without set-by-set detail —
@@ -19,7 +19,7 @@ import { BIG6, isBig6, type MuscleGroup } from './dashboard';
  * counts as a lift day, not an activity day.
  *
  * Two deliberate constraints, both so the data stays comparable to everything else:
- *  - **Groups are the Big-6** (`dashboard.BIG6`), not free text. That's the vocabulary the
+ *  - **Groups are the Big-6** (`$lib/muscles` BIG6), not free text. That's the vocabulary the
  *    rings, goals and BIG6_CASE already speak, so a freeform session can feed the weekly rings.
  *    Everyday words ("biceps", "upper back", "quads") are resolved via MUSCLE_ALIASES rather
  *    than rejected — the user says what they did, we map it.

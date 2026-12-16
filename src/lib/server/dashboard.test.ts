@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { setsVsTarget, type MuscleGroup, type WeekGroupSets } from '$lib/server/dashboard';
+import { setsVsTarget, type WeekGroupSets } from '$lib/server/dashboard';
+import type { MuscleGroup } from '$lib/muscles';
 import { freeformSetsByWeek } from '$lib/server/freeform';
 
 // Three real weeks of logged sets and the user's real targets. 2026-08-10 also has a freeform

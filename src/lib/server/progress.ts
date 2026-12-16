@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { db } from './db';
-import { BIG6_CASE, isBig6, type MuscleGroup } from './dashboard';
+import { BIG6_CASE } from './dashboard';
+import { isBig6, type MuscleGroup } from '$lib/muscles';
 import { todayString } from './workout';
 import { ensureActivityColumns } from './activity';
 

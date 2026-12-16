@@ -4,6 +4,7 @@ import { goal } from './db/schema';
 import { todayString } from './workout';
 import { getFreeformEstimates } from './freeform';
 import { ensureActivityColumns } from './activity';
+import { BIG6, isBig6, type MuscleGroup } from '$lib/muscles';
 
 /**
  * Dashboard metrics (the logged-in landing page). All scoped to the authenticated user.
@@ -31,14 +32,12 @@ function requireDb() {
 	return db;
 }
 
-export const BIG6 = ['Chest', 'Back', 'Shoulders', 'Arms', 'Legs', 'Core'] as const;
-export type MuscleGroup = (typeof BIG6)[number];
-
-// Map free-exercise-db primary_muscle → Big-6. Anything else (cardio, neck-only, null) is ignored.
+// Map free-exercise-db primary_muscle → Big-6. Anything else (cardio, null) is ignored. $lib/muscles
+// mirrors this, and muscles.test.ts fails if they disagree.
 // Expects the exercise table aliased `e` in the consuming query (also used by progress.ts).
 export const BIG6_CASE = sql`case
 	when lower(e.primary_muscle) = 'chest' then 'Chest'
-	when lower(e.primary_muscle) in ('back','lats','middle back','lower back','traps','neck') then 'Back'
+	when lower(e.primary_muscle) in ('lats','middle back','lower back','traps','neck') then 'Back'
 	when lower(e.primary_muscle) = 'shoulders' then 'Shoulders'
 	when lower(e.primary_muscle) in ('biceps','triceps','forearms') then 'Arms'
 	when lower(e.primary_muscle) in ('quadriceps','hamstrings','glutes','calves','abductors','adductors') then 'Legs'
@@ -55,11 +54,6 @@ export const DEFAULT_TARGETS: Record<MuscleGroup, number> = {
 	Legs: 18,
 	Core: 10
 };
-
-const BIG6_SET = new Set<string>(BIG6);
-export function isBig6(g: string): g is MuscleGroup {
-	return BIG6_SET.has(g);
-}
 
 /**
  * Per-user weekly set targets, defaults merged with any explicitly-set rows from the `goal`
