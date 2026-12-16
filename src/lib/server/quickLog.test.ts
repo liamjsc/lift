@@ -152,8 +152,9 @@ describe('a quick log', () => {
 	});
 
 	it("lists one user's logs for one day, oldest first", async () => {
-		const first = await createQuickLog(userId, 'nutrition', 'oatmeal', DATE);
 		const second = await createQuickLog(userId, 'nutrition', 'chicken and rice', DATE);
+		const first = await createQuickLog(userId, 'nutrition', 'oatmeal', DATE);
+		await db.update(quickLog).set({ createdAt: sql`now() - interval '1 hour'` }).where(eq(quickLog.id, first.id));
 		await createQuickLog(userId, 'nutrition', 'toast', '2026-12-14');
 		await createQuickLog(otherId, 'nutrition', 'pizza', DATE);
 		expect((await listQuickLogs(userId, DATE)).map((log) => log.id)).toEqual([first.id, second.id]);
