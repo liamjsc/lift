@@ -14,7 +14,8 @@ import type { Checked, WorkHandler, WorkRow } from './work';
  * A log's state is what lift decided (`quick_log.status`: pending, done, failed) plus what the
  * runner is doing: a pending log whose work item holds a live lease reads as `processing`.
  *
- * A new kind (a `workout` log) adds an entry to KINDS, a handler in work.ts, and a `WorkKind`.
+ * A new kind (a `workout` log) goes in QuickLogKind, WorkKind, QUICK_LOG_KINDS, and KINDS, with a
+ * handler in HANDLERS in work.ts.
  */
 
 export type QuickLogStatus = 'pending' | 'processing' | 'done' | 'failed';

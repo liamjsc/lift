@@ -8,6 +8,7 @@ data-destroying ops, take a backup / dry-run first rather than pausing for sign-
 **Demo data:** `npm run demo:seed` wipes the Neon `demo` branch (project `bold-pine-17596648`, in
 the Vercel-managed Neon org) and seeds an invented lifter for portfolio screenshots. It reads
 `DEMO_DATABASE_URL` and `DEMO_SESSION_TOKEN` from `.env` and refuses to run against prod's endpoint.
+The seeded session lasts 30 days. When `DEMO_SESSION_TOKEN` stops signing in, rerun the seed.
 
 **Design:** the look & feel is the **"Iron & Chalk"** system — see [`docs/design-system.md`](docs/design-system.md).
 Tokens live in `src/app.css`; build all UI from `var(--token)` (never raw hex), numbers get `.num`
@@ -40,7 +41,7 @@ list — callers normalize to our schema, we don't guess at variant formats.
 
 - Schema: `src/lib/server/db/schema.ts` (Drizzle). `set_volume` is a view;
   `workout_session.status` = `planned|active|completed`. Migrations live in `drizzle/`. Prod's
-  migration table records only 0000-0008: 0009-0013 reached prod through runtime bootstraps or by
+  migration table records only 0000-0008: 0009 onward reached prod through runtime bootstraps or by
   hand, as idempotent SQL, and 0009's foreign keys exist under Postgres default names (`*_fkey`).
   `npm run db:migrate` would add duplicate foreign keys, so apply a new migration's SQL directly
   until that's reconciled.
@@ -88,7 +89,30 @@ list — callers normalize to our schema, we don't guess at variant formats.
   weeks of protein, `getNutritionOverview`); each day's full log is `/meals/[date]`. **The agent
   estimates the macros** — there is no food database here; lift stores the user's raw words next
   to the agent's numbers and totals the day. `meal.batch_id` is a stub for prepped-batch
-  reconciliation (deferred, nothing writes it).
+  reconciliation (deferred, nothing writes it). A quick log's meals are estimated by Claude on
+  Liam's PC instead (next item).
+- Quick log: the input on `/meals` and `/meals/[date]` posts `{ kind: "nutrition", text, date }` to
+  `/api/quick-logs`, which stores a `quick_log` row (the user's words and the day) and queues a
+  `nutrition` work item in one statement. The prompt (`nutritionPrompt`), the result's JSON Schema
+  (`NUTRITION_SCHEMA`), and its check (`checkNutrition`: 0-5,000 kcal, 0-500 g per macro) live in
+  `src/lib/server/quickLog.ts`. A done result becomes `meal` rows with `source 'agent'` and
+  `meal.quick_log_id`, after the day's existing meals. `quick_log.status` stores `pending`, `done`,
+  or `failed`. A pending log reads as `processing` while its work item holds a live lease, so that
+  state is never stored. `POST /api/quick-logs/:id/retry` queues a fresh item for a failed log.
+  While a log waits, the page polls `GET /api/quick-logs?date=` every 10 seconds. The API is left
+  out of `static/llms.txt`, because agents estimate macros themselves and use `/api/meals`. A second
+  kind (such as `workout`) goes in `QuickLogKind`, `WorkKind`, `QUICK_LOG_KINDS`, and `KINDS`, with
+  a handler in `HANDLERS` in `work.ts`.
+- Work contract: `src/lib/server/work.ts` and `/api/work/**` are lift's side of isengard's
+  `docs/decisions/2026-12-01-claude-work.md`, ported from lookout. The runner on Liam's PC (the
+  `schedule` repo) leases items with `Authorization: Bearer $WORK_TOKEN`, runs `claude -p` with no
+  tools, and posts the result back. Every endpoint answers 404 without the token. Leases last 15
+  minutes, a lost lease answers 409, an invalid result answers 422 and spends an attempt, a `/fail`
+  with `quota: true` spends none, and the third spent attempt parks the item as `failed`. Each
+  `work_items.kind` has a handler in `HANDLERS` (`check`, `apply`, `parked`). The runner's posts
+  are JSON with no Origin, so `crossSiteRefusal` lets them through without an exemption.
+- Tests that need SQL run on pglite: `vi.mock('./db', () => import('./db/testDb'))`, then
+  `migrateTestDb()` applies the journaled migrations and 0015. See `work.test.ts`.
 - Reference CLI: `scripts/lift-agent.mjs`.
 
 See the vault for product context: `projects/workout-tracker/` (brief, plan, agent-integration spec).
