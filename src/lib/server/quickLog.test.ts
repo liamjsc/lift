@@ -128,6 +128,7 @@ describe('a quick log', () => {
 	it('is stored with a queued nutrition item that carries its prompt and schema', async () => {
 		const log = await createQuickLog(userId, 'nutrition', TEXT, DATE);
 		expect(log).toMatchObject({ kind: 'nutrition', text: TEXT, date: DATE, status: 'pending', error: null, doneAt: null });
+		expect(log.createdAt).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/);
 		expect(new Date(log.createdAt).getTime()).toBeGreaterThan(Date.now() - 60_000);
 		expect(await itemOf(log.id)).toMatchObject({
 			kind: 'nutrition',

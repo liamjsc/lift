@@ -1,4 +1,5 @@
 <script lang="ts">
+	import QuickLog from '$lib/components/QuickLog.svelte';
 	import type { NutritionDay } from '$lib/server/meals';
 
 	// Recent eating at a glance: "am I hitting protein lately?" Protein is the hero, calories
@@ -8,6 +9,9 @@
 	const o = $derived(data.overview);
 	const t = $derived(o.targets);
 	const nothingLogged = $derived([o.window, ...o.weeks].every((s) => s.loggedDays === 0));
+	const processing = $derived(
+		data.quickLogs.filter((log) => log.status === 'pending' || log.status === 'processing').length
+	);
 
 	function localDate(date: string): Date {
 		const [y, m, d] = date.split('-').map(Number);
@@ -48,14 +52,21 @@
 	<header>
 		<div class="eyebrow">Nutrition</div>
 		<h1 class="page-title">Last {o.days.length} days</h1>
+		{#if processing}
+			<a class="pending" href="/meals/{data.today}"
+				><span class="num">{processing}</span> {processing === 1 ? 'log' : 'logs'} processing today</a
+			>
+		{/if}
 	</header>
+
+	<QuickLog date={data.today} logs={data.quickLogs} />
 
 	{#if nothingLogged}
 		<section class="card empty">
 			<p>Nothing logged in the last {o.weeks.length} weeks.</p>
 			<p class="muted">
-				Tell your agent what you ate — “ground beef burrito for lunch, three ice cream sandwiches
-				after dinner” — and it lands here with the macros estimated.
+				Type what you ate above, or tell your agent — “ground beef burrito for lunch, three ice
+				cream sandwiches after dinner” — and it lands here with the macros estimated.
 			</p>
 		</section>
 	{:else}
@@ -125,6 +136,14 @@
 		display: flex;
 		flex-direction: column;
 		gap: var(--sp-4);
+	}
+
+	.pending {
+		display: inline-block;
+		margin-top: var(--sp-1);
+		font-size: var(--text-sm);
+		color: var(--chalk-dim);
+		text-decoration: none;
 	}
 
 	/* ---- the 14-day window ---- */

@@ -289,7 +289,8 @@ const toLog = (r: Row): QuickLog => ({
 	doneAt: r.done_at
 });
 
-const iso = (column: string) => sql.raw(`to_json(${column}) #>> '{}'`);
+/** An ISO instant with milliseconds, which every browser's Date.parse reads. */
+const iso = (column: string) => sql.raw(`to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`);
 
 /** The work item that carries `log` (a quick_log row from a CTE), queued in the same statement. */
 const queueItem = (kind: QuickLogKind, text: string, date: string) => {

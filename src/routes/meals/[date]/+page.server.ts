@@ -1,5 +1,6 @@
 import { error, redirect } from '@sveltejs/kit';
 import { addDays, getMealDay, isDateString, NUTRITION_TARGETS } from '$lib/server/meals';
+import { listQuickLogs } from '$lib/server/quickLog';
 import { todayString } from '$lib/server/workout';
 import type { PageServerLoad } from './$types';
 
@@ -14,9 +15,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	if (!isDateString(date)) throw error(404, 'Not found');
 	if (!locals.user) throw redirect(303, `/login?redirect=/meals/${date}`);
 	const today = todayString();
-	const day = await getMealDay(locals.user.id, date);
+	const [day, quickLogs] = await Promise.all([
+		getMealDay(locals.user.id, date),
+		listQuickLogs(locals.user.id, date)
+	]);
 	return {
 		day,
+		quickLogs,
 		date,
 		today,
 		prev: addDays(date, -1),

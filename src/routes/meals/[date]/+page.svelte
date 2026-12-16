@@ -1,4 +1,6 @@
 <script lang="ts">
+	import QuickLog from '$lib/components/QuickLog.svelte';
+
 	// One day of eating. Protein is the hero number (Liam's constraint is protein, not calories),
 	// then calories, then carbs/fat as a quiet third line. Each meal shows its LABEL, the words
 	// he actually said, and the agent's macro estimate — in that order, because the words are the
@@ -39,6 +41,8 @@
 			<span class="step off" aria-hidden="true">›</span>
 		{/if}
 	</nav>
+
+	<QuickLog date={data.date} logs={data.quickLogs} />
 
 	<section class="card totals">
 		<div class="row">
@@ -86,8 +90,8 @@
 		<section class="card empty">
 			<p>Nothing logged for this day.</p>
 			<p class="muted">
-				Tell your agent what you ate — “ground beef burrito for lunch, three ice cream sandwiches
-				after dinner” — and it lands here with the macros estimated.
+				Type what you ate above, or tell your agent — “ground beef burrito for lunch, three ice
+				cream sandwiches after dinner” — and it lands here with the macros estimated.
 			</p>
 		</section>
 	{:else}
@@ -123,7 +127,7 @@
 	{/if}
 
 	<p class="foot muted">
-		Macros are your agent’s estimate of what you described — ask it to fix any that look wrong.
+		Macros are an estimate of what you described — ask your agent to fix any that look wrong.
 	</p>
 </main>
 
