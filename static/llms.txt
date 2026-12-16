@@ -78,7 +78,13 @@ Auth is the OAuth 2.0 Device Authorization Grant (RFC 8628):
      409 `upcoming_exists`, 422 `unresolved_exercises` `{ unresolved[] }`, 401 (re-pair).
    - `GET /api/workouts` — current upcoming, or `{ "upcoming": null }`.
    - `DELETE /api/workouts` — clear it.
-   - `GET /api/exercises?q=` — search the catalog.
+   - `GET /api/exercises?q=` — search the catalog. Optional filters: `group` (a Big-6 group),
+     `muscle` (specific muscles, comma-separated; synonyms like `upper back` or `rhomboids` work),
+     `force` (`push`, `pull`, or `static`), `sort` (`name`, the default, or `used`: the user's
+     most-done first), `limit` (default 30, max 1000). Muscle filters match primary or secondary
+     muscle, primary first. Each result carries `primaryMuscle`, `secondaryMuscles`, `force`,
+     `usedCount` (completed sessions in the last 365 days), `lastUsed`, and `starred`. Unknown
+     values → 400 `{ problems[] }`.
    - `GET /api/goals` — current weekly set targets per Big-6 muscle group (the dashboard rings'
      goal line), defaults merged → `{ "goals": { "Chest": 12, "Back": 16, … } }`.
    - `POST /api/goals` — set targets from the current program: body

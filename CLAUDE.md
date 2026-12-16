@@ -84,6 +84,21 @@ list — callers normalize to our schema, we don't guess at variant formats.
   page shows the client name and the host the code goes to. Without the gate, Better Auth hands a
   code to any registered client's redirect URI with no screen.
 - Agent API: `src/routes/api/workouts/+server.ts` + `src/routes/api/exercises/+server.ts`.
+- Exercise tags: `exercise.primary_muscle`, `secondary_muscles` (jsonb array), `force`
+  (`push|pull|static`), and `mechanic` (`compound|isolation`) use free-exercise-db's 17 muscle
+  names. `scripts/backfill-exercise-tags.mjs` fills them on an existing catalog from
+  free-exercise-db and from the vault registry (`scripts/vault-movements.mjs`, which holds the
+  hand-written tags); `db:seed` writes them for a fresh one. Basketball and imported custom rows
+  have no tags.
+- Muscle taxonomy: `src/lib/muscles.ts` (client and server) holds the Big-6, each group's specific
+  muscles, display labels, and search synonyms. `BIG6_CASE` in `dashboard.ts` still decides set
+  counting, and `muscles.test.ts` fails if the two disagree.
+- Exercise search: `src/lib/exerciseQuery.ts` parses and ranks (query, `group`, `muscle`, `force`,
+  `sort=used|name`) over `loadCatalog(userId)` in `server/exercises.ts`, which reads the whole
+  catalog with the user's usage in one query. `/api/exercises`, the MCP `search_exercises` tool,
+  and the 422 suggestions run it on the server. The picker (`AddExerciseSheet.svelte`) loads the
+  catalog once and runs it on the phone, so chips need no round trip. Its adds go through
+  `addExercise` one at a time. "New workout" on `/workout` is `getOrCreateCurrentSession`.
 - Meal log (macros): `src/lib/server/meals.ts` → `/api/meals` (+ `[id]` PATCH/DELETE), MCP
   `log_meals`/`get_meals`/`update_meal`/`delete_meal`. `/meals` is the overview (14 days and 4
   weeks of protein, `getNutritionOverview`); each day's full log is `/meals/[date]`. **The agent
