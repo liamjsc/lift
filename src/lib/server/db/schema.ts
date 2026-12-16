@@ -5,6 +5,7 @@ import {
 	uuid,
 	text,
 	integer,
+	serial,
 	bigint,
 	numeric,
 	boolean,
@@ -519,8 +520,79 @@ export const meal = pgTable(
 		// Order within the day (insertion order); free-text slots don't sort.
 		orderIndex: integer('order_index').notNull().default(0),
 		source: text('source').notNull().default('agent'), // 'agent' | 'manual' | 'import'
+		// The quick log this meal came from, so a log's meals can be found. Null for meals an agent
+		// or import wrote directly.
+		quickLogId: uuid('quick_log_id').references(() => quickLog.id, { onDelete: 'set null' }),
 		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 		updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow()
 	},
 	(t) => [index('meal_user_date_idx').on(t.userId, t.date)]
+);
+
+export type WorkKind = 'nutrition';
+export type WorkModel = 'haiku' | 'sonnet' | 'opus';
+/**
+ * pending -> leased (a runner took it) -> done, or back to pending on a bad result or a release.
+ * An item whose lease ran out counts as pending again. After 3 failed attempts it is parked as failed.
+ */
+export type WorkStatus = 'pending' | 'leased' | 'done' | 'failed';
+
+/**
+ * Claude work the runner on Liam's PC pulls through /api/work (isengard
+ * docs/decisions/2026-12-01-claude-work.md). lift writes the prompt and the JSON Schema when it
+ * queues an item, and `payload` tells the kind's handler what the result is about.
+ */
+export const workItems = pgTable(
+	'work_items',
+	{
+		id: serial('id').primaryKey(),
+		kind: text('kind').$type<WorkKind>().notNull(),
+		model: text('model').$type<WorkModel>().notNull(),
+		prompt: text('prompt').notNull(),
+		schema: jsonb('schema'),
+		payload: jsonb('payload').notNull(),
+		status: text('status').$type<WorkStatus>().notNull().default('pending'),
+		attempts: integer('attempts').notNull().default(0),
+		leaseUntil: timestamp('lease_until', { withTimezone: true }),
+		lastError: text('last_error'),
+		result: jsonb('result'),
+		usage: jsonb('usage'),
+		runner: text('runner'),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		doneAt: timestamp('done_at', { withTimezone: true })
+	},
+	(t) => [index('work_items_status').on(t.status, t.id)]
+);
+
+export type QuickLogKind = 'nutrition';
+/**
+ * What lift has decided about a log. A `pending` log reads as `processing` while its work item
+ * holds a live lease, so that state is never stored (see quickLog.ts).
+ */
+export type QuickLogStored = 'pending' | 'done' | 'failed';
+
+/**
+ * Quick log (2026-12-15): the user's words, typed in the app, waiting for Claude to turn them
+ * into rows. `text` is the durable record whatever happens to the work item. `date` is the day
+ * the client was showing when they logged it, and the rows land on that day. `work_item_id`
+ * points at the current attempt; a retry points it at a fresh item.
+ */
+export const quickLog = pgTable(
+	'quick_log',
+	{
+		id: uuid('id').defaultRandom().primaryKey(),
+		userId: uuid('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		kind: text('kind').$type<QuickLogKind>().notNull(),
+		text: text('text').notNull(),
+		date: date('date').notNull(),
+		status: text('status').$type<QuickLogStored>().notNull().default('pending'),
+		error: text('error'),
+		result: jsonb('result'),
+		workItemId: integer('work_item_id'),
+		createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+		doneAt: timestamp('done_at', { withTimezone: true })
+	},
+	(t) => [index('quick_log_user_date_idx').on(t.userId, t.date)]
 );
