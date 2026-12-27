@@ -2,13 +2,13 @@
 	import { invalidateAll } from '$app/navigation';
 	import type { QuickLog } from '$lib/server/quickLog';
 
-	// Type what you ate and Claude, on Liam's PC, turns it into meals. Each log waits here as a chip
-	// until it's done, then the page reloads and its meals appear in the day. The page polls while
-	// any log is waiting and stops when none is. The PC may be off, so a chip shows how long it has
-	// waited instead of pretending it's nearly done.
+	// Type what you ate and Claude turns it into meals. Each log waits here as a chip until it's done,
+	// then the page reloads and its meals appear in the day. The page polls while any log is waiting
+	// and stops when none is. An estimate takes seconds, but without an API key the log waits for
+	// Liam's PC, which may be off, so a chip shows how long it has waited.
 	let { date, logs }: { date: string; logs: QuickLog[] } = $props();
 
-	const POLL_MS = 10_000;
+	const POLL_MS = 3000;
 
 	let text = $state('');
 	let sending = $state(false);
