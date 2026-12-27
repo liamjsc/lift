@@ -8,10 +8,10 @@ import type { RequestHandler } from './$types';
  * Quick log, the in-app "type what you ate" box. Session-authed and scoped to the user.
  *
  *   GET  /api/quick-logs?date=  that day's logs with their status, oldest first
- *   POST /api/quick-logs        { kind: "nutrition", text, date } stores the log and queues Claude
+ *   POST /api/quick-logs        { kind: "nutrition", text, date } stores the log and starts Claude
  *
- * The runner on Liam's PC turns a log into meals through /api/work, so a new log is `pending`
- * until it does. Agents estimate macros themselves and log through /api/meals instead.
+ * The answer comes back before Claude's does, so a new log is `pending`, or `failed` when the user
+ * is past the day's cap. Agents estimate macros themselves and log through /api/meals instead.
  */
 
 export const GET: RequestHandler = async ({ url, locals }) => {

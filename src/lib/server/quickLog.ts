@@ -1,18 +1,24 @@
-import { sql } from 'drizzle-orm';
+import { waitUntil } from '@vercel/functions';
+import { sql, type SQL } from 'drizzle-orm';
+import { askClaude, hasClaudeKey, type ClaudeFailure } from './claude';
 import { db } from './db';
 import type { QuickLogKind, WorkModel } from './db/schema';
 import { isDateString, isUuid } from './meals';
 import type { Checked, WorkHandler, WorkRow } from './work';
+import { todayString } from './workout';
 
 /**
  * Quick log (2026-12-15). The user types what they ate ("large burrito x2, 2 eggs breakfast") and
- * lift stores it at once as a pending log with a work item. The runner on Liam's PC leases the
- * item, runs Claude on the prompt below with no tools, and posts back meals that match
- * NUTRITION_SCHEMA. `nutritionWork` checks them and inserts them as ordinary `meal` rows on the
- * log's day.
+ * lift stores it at once as a pending log. Claude turns it into meals that match NUTRITION_SCHEMA,
+ * and lift checks them and inserts them as ordinary `meal` rows on the log's day.
  *
- * A log's state is what lift decided (`quick_log.status`: pending, done, failed) plus what the
- * runner is doing: a pending log whose work item holds a live lease reads as `processing`.
+ * With ANTHROPIC_API_KEY set, lift asks Claude itself once the response is sent. Such a log has no
+ * work item, and `result.startedAt` says when its attempt began. Without the key, the log gets a
+ * work item, which the runner on Liam's PC leases through /api/work (`nutritionWork`).
+ *
+ * A log's state is what lift decided (`quick_log.status`: pending, done, failed) plus what can be
+ * seen of its attempt: a pending log whose work item holds a live lease reads as `processing`, and
+ * one whose direct attempt has been cut off reads as `failed`.
  *
  * A new kind (a `workout` log) goes in QuickLogKind, WorkKind, QUICK_LOG_KINDS, and KINDS, with a
  * handler in HANDLERS in work.ts.
@@ -32,6 +38,18 @@ export type QuickLog = {
 
 const QUICK_LOG_KINDS: readonly QuickLogKind[] = ['nutrition'];
 export const MAX_TEXT = 2000;
+/** One key pays for every user, so each gets this many direct estimates a day, retries included. */
+const DAILY_ESTIMATES = 40;
+
+/** What a failed direct estimate tells the user. The app shows it after "Couldn't turn this into meals:". */
+export const FAILURES: Record<ClaudeFailure | 'daily_cap' | 'interrupted', string> = {
+	no_credits: 'lift is out of Claude credits. Retry once they are topped up.',
+	refused: "Claude turned lift's request down. lift's API key or billing needs a fix before Retry will work.",
+	unavailable: "Claude didn't answer. Retry in a minute.",
+	bad_answer: "Claude's answer didn't make sense. Retry, or log it again in different words.",
+	daily_cap: `Claude has done your ${DAILY_ESTIMATES} estimates for today. Retry tomorrow.`,
+	interrupted: 'Claude was cut off. Retry.'
+};
 
 function requireDb() {
 	if (!db) throw new Error('DATABASE_URL not configured');
@@ -64,7 +82,7 @@ const MAX_ITEMS = 40;
 const MAX_KCAL = 5000;
 const MAX_GRAMS = 500;
 
-const grams = { type: 'number', minimum: 0, maximum: MAX_GRAMS };
+const grams = { type: 'number', minimum: 0, maximum: MAX_GRAMS } as const;
 
 export const NUTRITION_SCHEMA = {
 	type: 'object',
@@ -107,7 +125,7 @@ export const NUTRITION_SCHEMA = {
 	},
 	required: ['meals'],
 	additionalProperties: false
-};
+} as const;
 
 function longDate(date: string): string {
 	const [y, m, d] = date.split('-').map(Number);
@@ -264,8 +282,30 @@ export function validateQuickLogInput(body: unknown): { input: QuickLogInput } |
 	return problems.length ? { problems } : { input: { kind, text, date } };
 }
 
-const KINDS: Record<QuickLogKind, { model: WorkModel; prompt(text: string, date: string): string; schema: object }> = {
-	nutrition: { model: 'sonnet', prompt: nutritionPrompt, schema: NUTRITION_SCHEMA }
+type Attempt = Pick<QuickLog, 'id' | 'text' | 'date'> & { startedAt: string };
+
+/** One direct estimate, from Claude's answer to the log's meals or its failure. */
+async function estimateNutrition({ id, text, date, startedAt }: Attempt) {
+	const answer = await askClaude(nutritionPrompt(text, date), NUTRITION_SCHEMA);
+	if (!answer.ok) return failAttempt(id, startedAt, answer.failure);
+	const checked = checkNutrition(answer.text);
+	if (checked.ok) return applyNutrition(id, checked.value);
+	console.error(`Claude's estimate for quick log ${id} was refused: ${checked.error}`);
+	return failAttempt(id, startedAt, 'bad_answer');
+}
+
+/** Fails the log unless a later attempt has taken it over. */
+async function failAttempt(id: string, startedAt: string, failure: ClaudeFailure) {
+	await requireDb().execute(sql`
+		update quick_log set status = 'failed', error = ${FAILURES[failure]}
+		where id = ${id} and status = 'pending' and work_item_id is null and result->>'startedAt' = ${startedAt}`);
+}
+
+const KINDS: Record<
+	QuickLogKind,
+	{ model: WorkModel; prompt(text: string, date: string): string; schema: object; estimate(attempt: Attempt): Promise<void> }
+> = {
+	nutrition: { model: 'sonnet', prompt: nutritionPrompt, schema: NUTRITION_SCHEMA, estimate: estimateNutrition }
 };
 
 type Row = {
@@ -305,25 +345,84 @@ const queueItem = (kind: QuickLogKind, text: string, date: string) => {
 
 const NEXT_ITEM_ID = sql.raw(`nextval(pg_get_serial_sequence('work_items', 'id'))`);
 
-/** Stores the log and queues its work item in one statement, so a log never waits on nothing. */
+/** The log a statement's `log` CTE wrote, in Row's shape. */
+const WRITTEN = sql`
+	select id, kind, text, to_char(date, 'YYYY-MM-DD') as date, status, error,
+		${iso('created_at')} as created_at, ${iso('done_at')} as done_at, result->>'startedAt' as started_at
+	from log`;
+type Written = Row & { started_at: string | null };
+const written = (res: { rows: unknown[] }) => res.rows[0] as Written | undefined;
+
+/**
+ * True for a log `q` whose direct attempt died with its function. An attempt gives up well inside
+ * 2 minutes (DEADLINE_MS in claude.ts), so one still pending after that has nothing working on it.
+ */
+const INTERRUPTED = sql.raw(`(q.status = 'pending' and q.work_item_id is null
+	and coalesce((q.result->>'startedAt')::timestamptz, q.created_at) < now() - interval '2 minutes')`);
+const FAILED = sql`(q.status = 'failed' or ${INTERRUPTED})`;
+
+const DAY_MS = 86_400_000;
+
+/**
+ * CTEs that start a direct attempt. `spent` takes one of the user's estimates for today if `when`
+ * holds, and has no row once they are used up; the upsert keeps simultaneous logs from passing the
+ * cap. `attempt` is the state the log starts in.
+ *
+ * The count is a row in Better Auth's `rate_limit`, one per user and day. Better Auth prunes rows
+ * by `last_request`, so that is set 2 days ahead to keep the row until its day is over.
+ */
+const startAttempt = (userId: string, when: SQL) => sql`
+	spent as (
+		insert into rate_limit (key, count, last_request)
+		select ${`quick-log:${userId}:${todayString()}`}, 1, ${Date.now() + 2 * DAY_MS}::bigint where ${when}
+		on conflict (key) do update set count = rate_limit.count + 1 where rate_limit.count < ${DAILY_ESTIMATES}
+		returning key
+	), attempt as (
+		select 'pending' as status, null as error, jsonb_build_object('startedAt', now()) as result from spent
+		union all
+		select 'failed', ${FAILURES.daily_cap}, null where not exists (select from spent)
+	)`;
+
+/** Runs a log's attempt after the response is sent. Vercel keeps the function alive until it settles. */
+function runAttempt(row: Written): QuickLog {
+	const log = toLog(row);
+	if (log.status === 'pending' && row.started_at)
+		waitUntil(
+			KINDS[log.kind]
+				.estimate({ ...log, startedAt: row.started_at })
+				.catch((error) => console.error(`Quick log ${log.id} was left pending:`, error))
+		);
+	return log;
+}
+
+/** Stores the log and starts on it: a direct estimate with a key, a work item for the PC without one. */
 export async function createQuickLog(userId: string, kind: QuickLogKind, text: string, date: string): Promise<QuickLog> {
-	const res = await requireDb().execute(sql`
+	const d = requireDb();
+	if (hasClaudeKey()) {
+		const res = await d.execute(sql`
+			with ${startAttempt(userId, sql`true`)}, log as (
+				insert into quick_log (user_id, kind, text, date, status, error, result)
+				select ${userId}::uuid, ${kind}, ${text}, ${date}::date, status, error, result from attempt
+				returning *
+			) ${WRITTEN}`);
+		return runAttempt(written(res)!);
+	}
+	const res = await d.execute(sql`
 		with log as (
 			insert into quick_log (user_id, kind, text, date, work_item_id)
 			values (${userId}, ${kind}, ${text}, ${date}, ${NEXT_ITEM_ID})
 			returning *
-		), item as (${queueItem(kind, text, date)})
-		select id, kind, text, to_char(date, 'YYYY-MM-DD') as date, status, error,
-			${iso('created_at')} as created_at, ${iso('done_at')} as done_at
-		from log`);
-	return toLog(res.rows[0] as unknown as Row);
+		), item as (${queueItem(kind, text, date)}) ${WRITTEN}`);
+	return toLog(written(res)!);
 }
 
 /** A day's logs, oldest first. */
 export async function listQuickLogs(userId: string, date: string): Promise<QuickLog[]> {
 	const res = await requireDb().execute(sql`
-		select q.id, q.kind, q.text, to_char(q.date, 'YYYY-MM-DD') as date, q.error,
+		select q.id, q.kind, q.text, to_char(q.date, 'YYYY-MM-DD') as date,
+			case when ${INTERRUPTED} then ${FAILURES.interrupted} else q.error end as error,
 			case
+				when ${INTERRUPTED} then 'failed'
 				when q.status <> 'pending' then q.status
 				when w.status = 'leased' and w.lease_until > now() then 'processing'
 				else 'pending'
@@ -336,25 +435,37 @@ export async function listQuickLogs(userId: string, date: string): Promise<Quick
 }
 
 /**
- * Queues a fresh work item for a failed log. `missing` when the id isn't this user's log,
- * `not_failed` when the log is pending, processing, or done.
+ * Starts a failed log over, the same way a new one starts. `missing` when the id isn't this user's
+ * log, `not_failed` when the log is pending, processing, or done.
  */
 export async function retryQuickLog(userId: string, id: string): Promise<QuickLog | 'missing' | 'not_failed'> {
 	if (!isUuid(id)) return 'missing';
 	const d = requireDb();
-	const found = await d.execute(sql`select kind, text, to_char(date, 'YYYY-MM-DD') as date, status from quick_log where id = ${id} and user_id = ${userId}`);
-	const log = found.rows[0] as { kind: QuickLogKind; text: string; date: string; status: string } | undefined;
+	const found = await d.execute(sql`
+		select q.kind, q.text, to_char(q.date, 'YYYY-MM-DD') as date, ${FAILED} as failed
+		from quick_log q where q.id = ${id} and q.user_id = ${userId}`);
+	const log = found.rows[0] as { kind: QuickLogKind; text: string; date: string; failed: boolean } | undefined;
 	if (!log) return 'missing';
-	if (log.status !== 'failed') return 'not_failed';
+	if (!log.failed) return 'not_failed';
+	if (hasClaudeKey()) {
+		const res = await d.execute(sql`
+			with target as (
+				select q.id from quick_log q where q.id = ${id} and q.user_id = ${userId} and ${FAILED} for update
+			), ${startAttempt(userId, sql`exists (select from target)`)}, log as (
+				update quick_log q
+				set status = attempt.status, error = attempt.error, result = attempt.result, work_item_id = null
+				from target, attempt where q.id = target.id
+				returning q.*
+			) ${WRITTEN}`);
+		const row = written(res);
+		return row ? runAttempt(row) : 'not_failed';
+	}
 	const res = await d.execute(sql`
 		with log as (
-			update quick_log set status = 'pending', error = null, work_item_id = ${NEXT_ITEM_ID}
-			where id = ${id} and user_id = ${userId} and status = 'failed'
+			update quick_log q set status = 'pending', error = null, work_item_id = ${NEXT_ITEM_ID}
+			where q.id = ${id} and q.user_id = ${userId} and ${FAILED}
 			returning *
-		), item as (${queueItem(log.kind, log.text, log.date)})
-		select id, kind, text, to_char(date, 'YYYY-MM-DD') as date, status, error,
-			${iso('created_at')} as created_at, ${iso('done_at')} as done_at
-		from log`);
-	const row = res.rows[0] as unknown as Row | undefined;
+		), item as (${queueItem(log.kind, log.text, log.date)}) ${WRITTEN}`);
+	const row = written(res);
 	return row ? toLog(row) : 'not_failed';
 }

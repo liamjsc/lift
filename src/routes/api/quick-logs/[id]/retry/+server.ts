@@ -2,7 +2,7 @@ import { error, json } from '@sveltejs/kit';
 import { retryQuickLog } from '$lib/server/quickLog';
 import type { RequestHandler } from './$types';
 
-/** POST /api/quick-logs/:id/retry queues a fresh attempt for a failed log. */
+/** POST /api/quick-logs/:id/retry starts a failed log over. */
 export const POST: RequestHandler = async ({ params, locals }) => {
 	if (!locals.user) throw error(401, 'not authenticated');
 	const log = await retryQuickLog(locals.user.id, params.id);

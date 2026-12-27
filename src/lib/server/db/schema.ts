@@ -133,6 +133,7 @@ export const deviceCode = pgTable('device_code', {
 /**
  * Better Auth rate-limit counters (`rateLimit.storage: 'database'`), one row per client IP and
  * path. In memory they lived per serverless instance, so the limit barely applied on Vercel.
+ * Quick log keeps its daily count here too, one `quick-log:` row per user and day (quickLog.ts).
  */
 export const rateLimit = pgTable('rate_limit', {
 	id: uuid('id').defaultRandom().primaryKey(),
@@ -576,7 +577,8 @@ export const workItems = pgTable(
 export type QuickLogKind = 'nutrition';
 /**
  * What lift has decided about a log. A `pending` log reads as `processing` while its work item
- * holds a live lease, so that state is never stored (see quickLog.ts).
+ * holds a live lease, and as `failed` once its direct attempt has been cut off. Neither is stored
+ * (see quickLog.ts).
  */
 export type QuickLogStored = 'pending' | 'done' | 'failed';
 
@@ -584,7 +586,8 @@ export type QuickLogStored = 'pending' | 'done' | 'failed';
  * Quick log (2026-12-15): the user's words, typed in the app, waiting for Claude to turn them
  * into rows. `text` is the durable record whatever happens to the work item. `date` is the day
  * the client was showing when they logged it, and the rows land on that day. `work_item_id`
- * points at the current attempt; a retry points it at a fresh item.
+ * points at the current attempt; a retry points it at a fresh item. It is null when lift asked
+ * Claude itself, and `result` then holds `{ startedAt }` until the meals replace it.
  */
 export const quickLog = pgTable(
 	'quick_log',

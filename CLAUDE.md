@@ -104,20 +104,29 @@ list — callers normalize to our schema, we don't guess at variant formats.
   weeks of protein, `getNutritionOverview`); each day's full log is `/meals/[date]`. **The agent
   estimates the macros** — there is no food database here; lift stores the user's raw words next
   to the agent's numbers and totals the day. `meal.batch_id` is a stub for prepped-batch
-  reconciliation (deferred, nothing writes it). A quick log's meals are estimated by Claude on
-  Liam's PC instead (next item).
+  reconciliation (deferred, nothing writes it). Quick log is the exception, where lift has Claude
+  do the estimating (next items).
 - Quick log: the input on `/meals` and `/meals/[date]` posts `{ kind: "nutrition", text, date }` to
-  `/api/quick-logs`, which stores a `quick_log` row (the user's words and the day) and queues a
-  `nutrition` work item in one statement. The prompt (`nutritionPrompt`), the result's JSON Schema
-  (`NUTRITION_SCHEMA`), and its check (`checkNutrition`: 0-5,000 kcal, 0-500 g per macro) live in
-  `src/lib/server/quickLog.ts`. A done result becomes `meal` rows with `source 'agent'` and
-  `meal.quick_log_id`, after the day's existing meals. `quick_log.status` stores `pending`, `done`,
-  or `failed`. A pending log reads as `processing` while its work item holds a live lease, so that
-  state is never stored. `POST /api/quick-logs/:id/retry` queues a fresh item for a failed log.
-  While a log waits, the page polls `GET /api/quick-logs?date=` every 10 seconds. The API is left
-  out of `static/llms.txt`, because agents estimate macros themselves and use `/api/meals`. A second
-  kind (such as `workout`) goes in `QuickLogKind`, `WorkKind`, `QUICK_LOG_KINDS`, and `KINDS`, with
-  a handler in `HANDLERS` in `work.ts`.
+  `/api/quick-logs`, which stores a `quick_log` row (the user's words and the day). The prompt
+  (`nutritionPrompt`), the result's JSON Schema (`NUTRITION_SCHEMA`), and its check
+  (`checkNutrition`: 0-5,000 kcal, 0-500 g per macro) live in `src/lib/server/quickLog.ts`. A done
+  result becomes `meal` rows with `source 'agent'` and `meal.quick_log_id`, after the day's existing
+  meals. `quick_log.status` stores `pending`, `done`, or `failed`, and
+  `POST /api/quick-logs/:id/retry` starts a failed log over. While a log waits, the page polls
+  `GET /api/quick-logs?date=` every 3 seconds. The API is left out of `static/llms.txt`, because
+  agents estimate macros themselves and use `/api/meals`. A second kind (such as `workout`) goes in
+  `QuickLogKind`, `WorkKind`, `QUICK_LOG_KINDS`, and `KINDS`, with a handler in `HANDLERS` in
+  `work.ts`.
+- Quick log with `ANTHROPIC_API_KEY`: lift stores the log without a work item, answers, and then asks
+  Claude itself under `waitUntil` (`askClaude` in `src/lib/server/claude.ts`: Sonnet 5.6, low effort,
+  one retry, 110 seconds at most). A failure stores a line from `FAILURES`, never the API's words,
+  which go to the server log. `result.startedAt` marks the attempt: a pending log with no work item
+  reads as `failed` 2 minutes after it, so keep the attempt's limit under that. The key pays for every
+  user, so each gets `DAILY_ESTIMATES` (40) a day, retries included, counted in one `rate_limit` row
+  per user and day. Better Auth deletes `rate_limit` rows with an old `last_request`, so that row's is
+  set 2 days ahead.
+- Quick log without the key: the same statement that stores the log queues a `nutrition` work item
+  for Liam's PC (next item). A pending log reads as `processing` while its item holds a live lease.
 - Work contract: `src/lib/server/work.ts` and `/api/work/**` are lift's side of isengard's
   `docs/decisions/2026-12-01-claude-work.md`, ported from lookout. The runner on Liam's PC (the
   `schedule` repo) leases items with `Authorization: Bearer $WORK_TOKEN`, runs `claude -p` with no

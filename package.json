@@ -34,9 +34,11 @@
 		"vitest": "^4.1.12"
 	},
 	"dependencies": {
+		"@anthropic-ai/sdk": "^1.25.0",
 		"@modelcontextprotocol/sdk": "^1.32.2",
 		"@modelcontextprotocol/server": "^2.5.0",
 		"@neondatabase/serverless": "^1.1.0",
+		"@vercel/functions": "^4.0.8",
 		"better-auth": "~1.6.35",
 		"drizzle-orm": "^0.45.2",
 		"mcp-handler": "^2.5.0",
